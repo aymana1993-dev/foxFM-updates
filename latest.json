@@ -1,8 +1,8 @@
 {
-  "versionCode": 42,
-  "versionName": "1.32",
-  "apk": "https://github.com/aymana1993-dev/foxFM-updates/releases/download/v1.32/FoxFM-1.32.apk",
-  "size": 5030581,
-  "sha256": "fc2ec4101e799a58352df3c8c1caacb5575b840807ae9caeadba5f451f75bc0a",
-  "notes": "جدول بشكل موقع live-feed مع الشعارات ونافذة القنوات الكاملة، مسح الكاش التلقائي بعد التثبيت والأسبوعي، وزر مسح الكاش."
+  "versionCode": 43,
+  "versionName": "1.33",
+  "apk": "https://github.com/aymana1993-dev/foxFM-updates/releases/download/v1.33/FoxFM-1.33.apk",
+  "size": 5036165,
+  "sha256": "18fe7df631a21d3661a6429d40a229f5bc0e69d68277479dc484cf607b6b68a0",
+  "notes": "روابط http للصوتيات والقوائم، أسماء وشعارات القنوات الحقيقية، تحديث بالسحب للأسفل، أيقونات التواصل الحقيقية، بلا زر مسح الكاش."
 }
