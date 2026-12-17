@@ -1,8 +1,8 @@
 {
-  "versionCode": 46,
-  "versionName": "1.36",
-  "apk": "https://github.com/aymana1993-dev/foxFM-updates/releases/download/v1.36/FoxFM-1.36.apk",
-  "size": 2477007,
-  "sha256": "cee18e500a4c99958c7ea716d2157865ea31a313e906711970a0df42ae988694",
-  "notes": "تحديثات الواجهة: يستمع من، الساعة الرقمية، شعار أكبر، شعارات SVG للقنوات، زر ليلي واحد، استئناف من نفس الموضع، المفضلة في الرئيسية، ضغط بطاقة المباراة، وحجم أصغر بكثير."
+  "versionCode": 48,
+  "versionName": "1.38",
+  "apk": "https://github.com/aymana1993-dev/foxFM-updates/releases/download/v1.38/FoxFM-1.38.apk",
+  "size": 2501435,
+  "sha256": "199e9f4aef3238998f85c8f6b0bc30743cae0537abb3b8224b3ad40e4cf824ff",
+  "notes": "إصلاح شعار منصة ثمانية وخلفية شعارات القنوات داكنة، ترويسة أحدث، «ميتا مانجو»، أيقونات التبويبات القديمة، وضغط شريط القناة فقط."
 }
