@@ -1,8 +1,8 @@
 {
-  "versionCode": 49,
-  "versionName": "1.39",
-  "apk": "https://github.com/aymana1993-dev/foxFM-updates/releases/download/v1.39/FoxFM-1.39.apk",
-  "size": 2501435,
-  "sha256": "29864a0977db8e205c8a85afd6415d718898eba20b22745eeb5bee251cc41cef",
-  "notes": "حذف الشعار الصغير ورفع الشعار الكبير مع المشغل ليتوسط بين الساعة واليمن."
+  "versionCode": 50,
+  "versionName": "1.40",
+  "apk": "https://github.com/aymana1993-dev/foxFM-updates/releases/download/v1.40/FoxFM-1.40.apk",
+  "size": 2548423,
+  "sha256": "fe841896b65152737343780deee9cf63f9918f56616754df6f742c7fc47e3358",
+  "notes": "إصلاح خروج إذاعات HLS مثل العربية FM وTRT Arabi، أيقونة الإعدادات شفافة، وتكبير أيقونات التبويبات وخطها."
 }
