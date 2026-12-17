@@ -1,8 +1,8 @@
 {
-  "versionCode": 45,
-  "versionName": "1.35",
-  "apk": "https://github.com/aymana1993-dev/foxFM-updates/releases/download/v1.35/FoxFM-1.35.apk",
-  "size": 5035961,
-  "sha256": "e1c792d2944573327744bafcfd122345e83f608f8d8be737b1ea045f5d8c0482",
-  "notes": "حذف جملتي الإذاعة والمصدر من تبويب الجدول وحذف شريط التوكن من الشاشة الرئيسية."
+  "versionCode": 46,
+  "versionName": "1.36",
+  "apk": "https://github.com/aymana1993-dev/foxFM-updates/releases/download/v1.36/FoxFM-1.36.apk",
+  "size": 2477007,
+  "sha256": "cee18e500a4c99958c7ea716d2157865ea31a313e906711970a0df42ae988694",
+  "notes": "تحديثات الواجهة: يستمع من، الساعة الرقمية، شعار أكبر، شعارات SVG للقنوات، زر ليلي واحد، استئناف من نفس الموضع، المفضلة في الرئيسية، ضغط بطاقة المباراة، وحجم أصغر بكثير."
 }
