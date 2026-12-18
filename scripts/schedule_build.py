@@ -334,13 +334,17 @@ def load_names_cache(path=NAMES_FILE):
 
 
 def save_names_cache(names, path=NAMES_FILE):
-    """Stores token -> channel name (names only, compact) so the fallback map stays small."""
+    """Stores token -> name/icon so the fallback map keeps channel logos too."""
     clean = {}
     for tok in sorted(names):
         e = names[tok]
-        n = str(e.get("n", e.get("name", "")) if isinstance(e, dict) else e or "").strip()
+        if isinstance(e, dict):
+            n = str(e.get("n", e.get("name", "")) or "").strip()
+            i = str(e.get("i", e.get("icon", "")) or "").strip()
+        else:
+            n, i = str(e or "").strip(), ""
         if tok and n:
-            clean[tok] = n
+            clean[tok] = {"n": n, "i": i} if i else n
     data = json.dumps(clean, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
     old = None
     try:
@@ -595,8 +599,8 @@ def sort_catalog_data(data):
             unknown.append(s)
     ordered = []
     for c in CAT_ORDER:
-        ordered.extend(sorted(groups[c], key=catalog_sort_key))
-    ordered.extend(sorted(unknown, key=catalog_sort_key))
+        ordered.extend(groups[c])
+    ordered.extend(unknown)
     changed = any(a.get("id") != b.get("id") for a, b in zip(stations, ordered)) or len(stations) != len(ordered)
     out = dict(data)
     out["stations"] = ordered
