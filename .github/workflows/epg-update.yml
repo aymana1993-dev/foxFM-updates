@@ -19,6 +19,12 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - name: Ensure the Arabic EPG builder (1.47) is in scripts
+        run: |
+          if [ "$(wc -c < scripts/epg_build.py)" -lt 20000 ]; then
+            curl -fsSL "https://github.com/aymana1993-dev/foxFM-updates/releases/download/epg-1.47/epg_build.py" -o /tmp/epg_build.py
+            cp /tmp/epg_build.py scripts/epg_build.py
+          fi
       - name: Build epg.json from the official beIN EPG endpoint
         run: python3 scripts/epg_build.py
       - name: Build schedule.json from live-feed.net
@@ -27,7 +33,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add epg.json schedule.json
+          git add epg.json schedule.json scripts/epg_build.py
           if git diff --cached --quiet; then
             echo "data unchanged"
           else
