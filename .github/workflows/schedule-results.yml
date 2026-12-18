@@ -2,8 +2,8 @@ name: Update match results (schedule.json)
 
 on:
   schedule:
-    # Every 30 minutes: refresh finished/live scores without rebuilding the schedule
-    - cron: '*/30 * * * *'
+    # Every 5 minutes: refresh finished/live scores without rebuilding the schedule
+    - cron: '*/5 * * * *'
   workflow_dispatch:
   push:
     paths:
