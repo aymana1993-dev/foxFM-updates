@@ -33,6 +33,7 @@ UA = ("Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like G
       "Chrome/120.0.0.0 Mobile Safari/537.36")
 RIYADH = timezone(timedelta(hours=3))
 NAMES_FILE = "channel_names.json"
+LOGOS_FILE = "channel_logos.json"
 OUTPUT_FILE = "schedule.json"
 
 ARTICLE = re.compile(r"<article\b[^>]*\bdata-match-card\b[^>]*>")
@@ -358,6 +359,43 @@ def save_names_cache(names, path=NAMES_FILE):
     return False
 
 
+def load_logo_map(path=LOGOS_FILE):
+    """Loads channel name -> logo URL (accepts {"logos":{...}} or a bare {name:url} map)."""
+    try:
+        raw = json.load(open(path, encoding="utf-8"))
+    except Exception:
+        return {}
+    src = raw.get("logos") if isinstance(raw, dict) and isinstance(raw.get("logos"), dict) else raw
+    out = {}
+    if not isinstance(src, dict):
+        return out
+    for name, v in src.items():
+        n = str(name or "").strip()
+        if isinstance(v, dict):
+            v = v.get("logo", v.get("url", v.get("i", "")))
+        url = resolve_asset(str(v or "").strip())
+        if n and url:
+            out[n] = url
+    return out
+
+
+def save_logo_map(logos, path=LOGOS_FILE):
+    """Stores name -> logo URL so the fallback keeps channel logos even without tokens."""
+    clean = {str(k).strip(): str(v).strip() for k, v in (logos or {}).items() if str(k).strip() and str(v).strip()}
+    data = json.dumps({"logos": {k: clean[k] for k in sorted(clean)}}, ensure_ascii=False,
+                      separators=(",", ":"), sort_keys=True)
+    old = None
+    try:
+        old = open(path, encoding="utf-8").read()
+    except Exception:
+        pass
+    if old != data:
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(data)
+        return True
+    return False
+
+
 def merge_names(dst, src):
     """Merge newer live names into a token map; keeps existing entries when live is empty."""
     for tok, e in (src or {}).items():
@@ -370,8 +408,9 @@ def merge_names(dst, src):
     return dst
 
 
-def fill_names(matches, names):
-    """Fill channels[].name/logo from a token map. Returns (named, missing)."""
+def fill_names(matches, names, logos=None):
+    """Fill channels[].name/logo from a token map, then logo by channel name map.
+    Returns (named, missing)."""
     named = missing = 0
     for m in matches:
         for ch in m["channels"]:
@@ -384,6 +423,10 @@ def fill_names(matches, names):
                     ch["name"] = n
                 if ic:
                     ch["logo"] = resolve_asset(ic)
+            if logos and not ch.get("logo"):
+                lg = logos.get(str(ch.get("name", "")).strip())
+                if lg:
+                    ch["logo"] = lg
             if has_text(ch.get("name", "")):
                 named += 1
             else:
@@ -542,9 +585,26 @@ def main():
     before = len(names)
     merge_names(names, live)
     saved = save_names_cache(names)
-    named, missing = fill_names(matches, names)
+    # Name -> logo fallback map: kept in channel_logos.json and topped up from the token cache.
+    logos = load_logo_map()
+    before_logos = len(logos)
+    for tok, e in names.items():
+        if not isinstance(e, dict):
+            continue
+        n = str(e.get("n", e.get("name", "")) or "").strip()
+        ic = str(e.get("i", e.get("icon", "")) or "").strip()
+        if n and ic:
+            url = resolve_asset(ic)
+            if url:
+                logos[n] = url
+    saved_logos = save_logo_map(logos)
+    named, missing = fill_names(matches, names, logos)
+    with_logo = sum(1 for m in matches for c in m["channels"] if c.get("logo"))
+    total_ch = sum(len(m["channels"]) for m in matches)
     print("channels named: %d missing: %d (live tokens this run: %d, cache %d -> %d%s)" % (
         named, missing, len(live), before, len(names), ", saved channel_names.json" if saved else ""))
+    print("channel logos: %d/%d (logo map %d -> %d%s)" % (
+        with_logo, total_ch, before_logos, len(logos), ", saved channel_logos.json" if saved_logos else ""))
     root = to_json(matches)
     with open(OUTPUT_FILE, "w", encoding="utf-8") as f:
         json.dump(root, f, ensure_ascii=False, separators=(",", ":"))
@@ -659,6 +719,12 @@ def run_tests():
     assert missing == 0 and named == 3, (named, missing, got)
     assert got == ["Bein Sport 1", "Time Sport المصرية الارضية", "5 Plus [Amos]"], got
     print("PASS test_pyramids_hilal_named:", " / ".join(got))
+    logos = load_logo_map()
+    assert logos, "channel_logos.json is empty"
+    fill_names([m], names, logos)
+    assert any(c.get("logo", "").startswith("https://live-feed.net/") for c in m["channels"]), \
+        "no logo filled from channel_logos.json: %r" % ([c.get("logo") for c in m["channels"]],)
+    print("PASS test_channel_logos:", len(logos), "names")
     # Case 3: the generated schedule.json has real names everywhere
     if not os.path.exists(OUTPUT_FILE):
         print("schedule.json not present; skipping live check")
