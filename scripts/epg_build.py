@@ -232,15 +232,63 @@ def parse_starz_xml():
     return found
 
 
-def add_items_to_day(days, item):
-    """Groups an item under its source-zone date (same day keys as beIN pages)."""
-    date = datetime.fromtimestamp(item["start"] / 1000.0, SRC_TZ).strftime("%Y-%m-%d")
-    day = days.setdefault(date, {"date": date, "items": []})
-    sig = (item["channel"], item["start"])
-    for x in day["items"]:
-        if (x.get("channel"), x.get("start")) == sig:
-            return
-    day["items"].append(item)
+def item_day(item):
+    """The day a programme starts, in GMT+3 (Aden) - the day key it belongs to."""
+    return datetime.fromtimestamp(item["start"] / 1000.0, SRC_TZ).strftime("%Y-%m-%d")
+
+
+def _is_starz_placeholder(item):
+    """StarzPlay's XMLTV feed pads its channels with hourly rows titled with the
+    channel name; those filler rows overlap the real programmes."""
+    title = (item.get("title") or "").strip().lower()
+    ch = item.get("channel") or ""
+    names = {ch.lower()}
+    ar_name = AR_PHRASES.get(ch)
+    if ar_name:
+        names.add(ar_name.lower())
+    return title in names
+
+
+def clean_day_items(items, date):
+    """Items that really start on `date` (GMT+3), once each, with no overlaps.
+
+    beIN's day page returns every programme airing that day, including the late
+    night programmes that started the previous evening and cross midnight; the
+    same programme also appears on the previous day's page.  Keep each one only
+    under the day it starts so a day tab never repeats a previous day's match.
+    """
+    seen = set()
+    unique = []
+    for it in items or []:
+        if item_day(it) != date:
+            continue
+        sig = (it.get("channel"), it.get("start"))
+        if sig in seen:
+            continue
+        seen.add(sig)
+        unique.append(it)
+    out = []
+    by_ch = {}
+    for it in unique:
+        by_ch.setdefault(it.get("channel"), []).append(it)
+    for ch, arr in by_ch.items():
+        arr.sort(key=lambda x: (x["start"], -(x.get("end", 0) - x.get("start", 0))))
+        real = [x for x in arr if not _is_starz_placeholder(x)]
+        windows = [(x["start"], x["end"]) for x in real]
+        kept = []
+        for x in arr:
+            if _is_starz_placeholder(x) and any(s < x["end"] and x["start"] < e for s, e in windows):
+                continue
+            kept.append(x)
+        kept.sort(key=lambda x: (x["start"], -(x.get("end", 0) - x.get("start", 0))))
+        last_end = None
+        for x in kept:
+            if last_end is not None and x["start"] < last_end:
+                continue
+            out.append(x)
+            last_end = x.get("end", x["start"])
+    out.sort(key=lambda x: (x["channel"], x["start"]))
+    return out
 
 
 
@@ -354,9 +402,11 @@ def main():
 
     langs_out = {}
     any_ok = False
+    valid_dates = set(dates)
     for lang, cfg in bein_cfg.items():
-        days = {}
-        ok_days = 0
+        old_lang = old.get(lang) or {}
+        collected = {}  # real day (GMT+3 start date) -> items from every fetched page
+        fetched_days = 0
         for date in dates:
             url = BEIN_API.format(path=cfg["path"], date=date, lang=cfg["lang"], postid=cfg["postid"])
             page = ""
@@ -370,27 +420,29 @@ def main():
                     time.sleep(2)
             items = parse_bein_day(page, BEIN_WANTED) if page.strip() else []
             if items:
-                days[date] = {"date": date, "items": items}
-                ok_days += 1
+                fetched_days += 1
+                for it in items:
+                    d = item_day(it)
+                    if d in valid_dates:
+                        collected.setdefault(d, []).append(it)
                 print(lang, date, "bein items", len(items))
-            elif date in (old.get(lang) or {}):
-                days[date] = old[lang][date]
-                print(lang, date, "kept previous", len(old[lang][date].get("items", [])), "items")
-        if ok_days == 0 and not days:
-            if old.get(lang):
-                kept = old[lang]
-                if lang == "ar":
-                    for v in kept.values():
-                        for it in v.get("items", []):
-                            it["title"] = arabize(it.get("title", ""))
-                            if it.get("category"):
-                                it["category"] = arabize(it["category"])
-                langs_out[lang] = kept
+        for item in starz.get(lang, []):
+            d = item_day(item)
+            if d in valid_dates:
+                collected.setdefault(d, []).append(item)
+        days = {}
+        for date in dates:
+            items = clean_day_items(collected.get(date, []), date)
+            if items:
+                days[date] = {"date": date, "items": items}
+            elif date in old_lang:
+                kept_items = clean_day_items(old_lang[date].get("items", []), date)
+                if kept_items:
+                    days[date] = {"date": date, "items": kept_items}
+                    print(lang, date, "kept previous", len(kept_items), "items")
+        if fetched_days == 0 and not any(v.get("items") for v in days.values()):
             continue
         any_ok = True
-        for item in starz.get(lang, []):
-            add_items_to_day(days, item)
-        # keep previous days for any date that has no starz-only day yet
         logs = {d: v for d, v in days.items() if v.get("items")}
         if lang == "ar":
             for v in logs.values():
