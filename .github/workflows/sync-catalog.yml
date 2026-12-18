@@ -1,0 +1,28 @@
+name: Sync catalog
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/sync-catalog.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch catalog from fox-catalog worker
+        run: |
+          set -e
+          curl -fsS --max-time 30 https://fox-catalog.yamanfm.pp.ua/catalog -o catalog.json
+          python3 -c "import json;d=json.load(open('catalog.json'));print('revision',d['revision'],'stations',len(d['stations']))"
+      - name: Commit catalog.json
+        run: |
+          set -e
+          git config user.name "pally-catalog"
+          git config user.email "actions@users.noreply.github.com"
+          git add catalog.json
+          if git diff --cached --quiet; then echo "no change"; else git commit -m "Sync catalog.json from fox-catalog worker"; git push; fi
