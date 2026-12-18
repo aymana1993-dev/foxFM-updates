@@ -1,0 +1,36 @@
+name: Update match results (schedule.json)
+
+on:
+  schedule:
+    # Every 30 minutes: refresh finished/live scores without rebuilding the schedule
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/schedule_build.py'
+      - '.github/workflows/schedule-results.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  results:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update finished/live scores from Livescore public API
+        run: python3 scripts/schedule_build.py --results-only
+      - name: Check schedule data (channels + results)
+        run: python3 scripts/schedule_build.py --test
+      - name: Commit schedule.json when results changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add schedule.json results_cache.json
+          if git diff --cached --quiet; then
+            echo "results unchanged"
+          else
+            git commit -m "Update match results ($(date -u +%F))"
+            git pull --rebase
+            git push
+          fi

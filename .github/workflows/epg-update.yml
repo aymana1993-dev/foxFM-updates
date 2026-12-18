@@ -37,7 +37,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add epg.json schedule.json catalog.json channel_names.json scripts/epg_build.py
+          git add epg.json schedule.json catalog.json channel_names.json results_cache.json scripts/epg_build.py
           if git diff --cached --quiet; then
             echo "data unchanged"
           else
