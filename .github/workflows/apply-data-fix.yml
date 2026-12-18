@@ -1,0 +1,36 @@
+name: Apply Fox FM data fix
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-data-fix.yml'
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack data fix bundle
+        run: |
+          set -e
+          python3 - <<'PY'
+          import base64, hashlib, io, lzma, tarfile
+          data = base64.b64decode(open('data-fix.xz.b64').read().strip())
+          assert hashlib.sha256(data).hexdigest() == '21228610c3f8f0bec7ba1daec62c91fd878c7ca459bb47f9c5a31e3b41c11e01'
+          tarfile.open(fileobj=io.BytesIO(lzma.decompress(data))).extractall('.')
+          PY
+      - name: Build schedule.json, sort catalog.json, run tests
+        run: |
+          set -e
+          python3 scripts/schedule_build.py
+          python3 scripts/schedule_build.py --sort-catalog
+          python3 scripts/schedule_build.py --test
+      - name: Commit data fix and remove bootstrap files
+        run: |
+          set -e
+          git rm -f .github/workflows/apply-data-fix.yml data-fix.xz.b64
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add epg.json schedule.json catalog.json channel_names.json scripts/epg_build.py scripts/schedule_build.py .github/workflows/epg-update.yml
+          git commit -m "Fox FM data fix: real channel names in schedule.json + sorted catalog.json"
+          git push
