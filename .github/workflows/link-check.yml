@@ -1,10 +1,13 @@
-name: Check radio catalog links
+name: Check and fix radio catalog links
 
 on:
   workflow_dispatch:
   push:
     paths:
       - '.github/workflows/link-check.yml'
+      - 'scripts/link_check.gz.b64'
+      - 'scripts/catalog_names.gz.b64'
+      - 'catalog.json'
 
 permissions:
   contents: write
@@ -12,18 +15,23 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-      - name: Check every station URL
-        run: python3 scripts/link_check.py catalog.json link-report.json
-      - name: Commit report
+      - name: Decode helper script and names
+        run: |
+          base64 -d scripts/link_check.gz.b64 | gunzip > /tmp/link_check.py
+          base64 -d scripts/catalog_names.gz.b64 | gunzip > /tmp/catalog_names.json
+      - name: Enrich names, check links, fix broken, sort
+        run: python3 /tmp/link_check.py catalog.json link-report.json /tmp/catalog_names.json
+      - name: Commit catalog and reports
         run: |
           set -e
           git config user.name "pally-catalog"
           git config user.email "actions@users.noreply.github.com"
-          git add link-report.json
-          if git diff --cached --quiet; then echo "no report change"; else
-            git commit -m "Update radio link check report"
+          git add catalog.json link-report.json link-fix-report.json
+          if git diff --cached --quiet; then echo "no change"; else
+            git commit -m "Update radio catalog: AR/EN names, alphabetical sort, fix broken links"
+            git pull --rebase origin main
             git push
           fi
