@@ -14,66 +14,66 @@ jobs:
         run: |
           set -e
           python3 - <<'PY'
-import json, re, time
-CAT_ORDER = ["quran","nasheed","news","sport","music","general","culture","english"]
-ORIG_BLOCKS = [("quran",50),("nasheed",10),("news",25),("general",50),("music",60),("culture",11),("sport",15),("english",30)]
-ORDER = [f"{p}-{i}" for p, n in ORIG_BLOCKS for i in range(1, n + 1)]
-MOVES = {"news-11":"quran","general-2":"quran","general-3":"quran","general-5":"quran","english-10":"quran","english-12":"nasheed","english-13":"nasheed","english-14":"nasheed","english-24":"nasheed","english-25":"nasheed","sport-6":"news","sport-15":"news","sport-4":"news","sport-3":"news","sport-12":"news","sport-5":"news","sport-1":"news","general-7":"news","general-17":"news","general-44":"news","general-18":"news","general-6":"news","culture-8":"news","english-6":"news","news-10":"music","sport-14":"music","music-20":"culture","general-13":"music","general-19":"music","general-24":"music","general-34":"music","general-50":"music","general-21":"music","general-20":"music","general-33":"music","general-40":"music","general-30":"music","general-15":"music","culture-5":"music","english-28":"music","general-22":"culture","general-29":"culture","general-9":"culture","general-26":"culture","english-22":"culture","english-19":"culture","news-7":"general","news-8":"general","news-12":"general","news-13":"general","news-15":"general","news-16":"general","news-17":"general","news-18":"general","news-20":"general","news-21":"general","news-22":"general","news-24":"general","news-25":"general","culture-1":"general","culture-2":"general","culture-6":"general","culture-7":"general","sport-2":"general","sport-13":"general","english-7":"general","english-11":"general","english-15":"general","english-16":"general","english-21":"general","english-27":"general","english-29":"general","sport-9":"english"}
-d = json.load(open("catalog.json", encoding="utf-8"))
-by = {s["id"]: s for s in d["stations"]}
-for sid, cat in MOVES.items():
-    if sid in by:
-        by[sid]["category"] = cat
-buckets = {c: [] for c in CAT_ORDER}
-for sid in ORDER:
-    if sid in by:
-        s = by[sid]
-        c = s.get("category")
-        buckets[c if c in buckets else "general"].append(s)
-ordered = [s for c in CAT_ORDER for s in buckets[c]]
-assert len(ordered) == len(d["stations"]), (len(ordered), len(d["stations"]))
-old = int(d.get("revision") or 0)
-d["stations"] = ordered
-d["revision"] = max(int(time.time() * 1000), old + 1)
-open("catalog.json", "w", encoding="utf-8").write(json.dumps(d, ensure_ascii=False, separators=(",", ":")))
-print("catalog fixed:", len(ordered), "stations, revision", d["revision"], {c: len(buckets[c]) for c in CAT_ORDER})
+          import json, re, time
+          CAT_ORDER = ["quran","nasheed","news","sport","music","general","culture","english"]
+          ORIG_BLOCKS = [("quran",50),("nasheed",10),("news",25),("general",50),("music",60),("culture",11),("sport",15),("english",30)]
+          ORDER = [f"{p}-{i}" for p, n in ORIG_BLOCKS for i in range(1, n + 1)]
+          MOVES = {"news-11":"quran","general-2":"quran","general-3":"quran","general-5":"quran","english-10":"quran","english-12":"nasheed","english-13":"nasheed","english-14":"nasheed","english-24":"nasheed","english-25":"nasheed","sport-6":"news","sport-15":"news","sport-4":"news","sport-3":"news","sport-12":"news","sport-5":"news","sport-1":"news","general-7":"news","general-17":"news","general-44":"news","general-18":"news","general-6":"news","culture-8":"news","english-6":"news","news-10":"music","sport-14":"music","music-20":"culture","general-13":"music","general-19":"music","general-24":"music","general-34":"music","general-50":"music","general-21":"music","general-20":"music","general-33":"music","general-40":"music","general-30":"music","general-15":"music","culture-5":"music","english-28":"music","general-22":"culture","general-29":"culture","general-9":"culture","general-26":"culture","english-22":"culture","english-19":"culture","news-7":"general","news-8":"general","news-12":"general","news-13":"general","news-15":"general","news-16":"general","news-17":"general","news-18":"general","news-20":"general","news-21":"general","news-22":"general","news-24":"general","news-25":"general","culture-1":"general","culture-2":"general","culture-6":"general","culture-7":"general","sport-2":"general","sport-13":"general","english-7":"general","english-11":"general","english-15":"general","english-16":"general","english-21":"general","english-27":"general","english-29":"general","sport-9":"english"}
+          d = json.load(open("catalog.json", encoding="utf-8"))
+          by = {s["id"]: s for s in d["stations"]}
+          for sid, cat in MOVES.items():
+              if sid in by:
+                  by[sid]["category"] = cat
+          buckets = {c: [] for c in CAT_ORDER}
+          for sid in ORDER:
+              if sid in by:
+                  s = by[sid]
+                  c = s.get("category")
+                  buckets[c if c in buckets else "general"].append(s)
+          ordered = [s for c in CAT_ORDER for s in buckets[c]]
+          assert len(ordered) == len(d["stations"]), (len(ordered), len(d["stations"]))
+          old = int(d.get("revision") or 0)
+          d["stations"] = ordered
+          d["revision"] = max(int(time.time() * 1000), old + 1)
+          open("catalog.json", "w", encoding="utf-8").write(json.dumps(d, ensure_ascii=False, separators=(",", ":")))
+          print("catalog fixed:", len(ordered), "stations, revision", d["revision"], {c: len(buckets[c]) for c in CAT_ORDER})
 
-p = "scripts/schedule_build.py"
-s = open(p, encoding="utf-8").read()
-s = s.replace("ordered.extend(sorted(groups[c], key=catalog_sort_key))", "ordered.extend(groups[c])")
-s = s.replace("ordered.extend(sorted(unknown, key=catalog_sort_key))", "ordered.extend(unknown)")
-start = s.index("def save_names_cache(names, path=NAMES_FILE):")
-end = s.index("def merge_names(dst, src):")
-newfn = """def save_names_cache(names, path=NAMES_FILE):
-    \"\"\"Stores token -> name/icon so the fallback map keeps channel logos too.\"\"\"
-    clean = {}
-    for tok in sorted(names):
-        e = names[tok]
-        if isinstance(e, dict):
-            n = str(e.get("n", e.get("name", "")) or "").strip()
-            i = str(e.get("i", e.get("icon", "")) or "").strip()
-        else:
-            n, i = str(e or "").strip(), ""
-        if tok and n:
-            clean[tok] = {"n": n, "i": i} if i else n
-    data = json.dumps(clean, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
-    old = None
-    try:
-        old = open(path, encoding="utf-8").read()
-    except Exception:
-        pass
-    if old != data:
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(data)
-        return True
-    return False
+          p = "scripts/schedule_build.py"
+          s = open(p, encoding="utf-8").read()
+          s = s.replace("ordered.extend(sorted(groups[c], key=catalog_sort_key))", "ordered.extend(groups[c])")
+          s = s.replace("ordered.extend(sorted(unknown, key=catalog_sort_key))", "ordered.extend(unknown)")
+          start = s.index("def save_names_cache(names, path=NAMES_FILE):")
+          end = s.index("def merge_names(dst, src):")
+          newfn = """def save_names_cache(names, path=NAMES_FILE):
+              \"\"\"Stores token -> name/icon so the fallback map keeps channel logos too.\"\"\"
+              clean = {}
+              for tok in sorted(names):
+                  e = names[tok]
+                  if isinstance(e, dict):
+                      n = str(e.get("n", e.get("name", "")) or "").strip()
+                      i = str(e.get("i", e.get("icon", "")) or "").strip()
+                  else:
+                      n, i = str(e or "").strip(), ""
+                  if tok and n:
+                      clean[tok] = {"n": n, "i": i} if i else n
+              data = json.dumps(clean, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+              old = None
+              try:
+                  old = open(path, encoding="utf-8").read()
+              except Exception:
+                  pass
+              if old != data:
+                  with open(path, "w", encoding="utf-8") as f:
+                      f.write(data)
+                  return True
+              return False
 
 
-"""
-s = s[:start] + newfn + s[end:]
-open(p, "w", encoding="utf-8").write(s)
-print("schedule_build.py patched")
-PY
+          """
+          s = s[:start] + newfn + s[end:]
+          open(p, "w", encoding="utf-8").write(s)
+          print("schedule_build.py patched")
+          PY
       - name: Commit
         run: |
           set -e
