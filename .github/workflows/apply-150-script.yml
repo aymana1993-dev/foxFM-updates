@@ -1,0 +1,25 @@
+name: Apply schedule results builder 1.50
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and write schedule_build.py
+        run: |
+          curl -fsSL "https://github.com/aymana1993-dev/foxFM-updates/releases/download/epg-1.47/schedule_build.py" -o scripts/schedule_build.py
+          python3 -m py_compile scripts/schedule_build.py
+          python3 scripts/schedule_build.py --test
+      - name: Commit builder
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add scripts/schedule_build.py
+          if git diff --cached --quiet; then echo "no change"; else
+            git commit -m "schedule results 1.50: Livescore matching over channel-logos script"
+            git pull --rebase
+            git push
+          fi
