@@ -1,0 +1,326 @@
+{
+ "generatedAt": 1797613899987,
+ "before": {
+  "stationsOk": 228,
+  "stationsBroken": 23,
+  "broken": [
+   "nasheed-8",
+   "news-3",
+   "news-4",
+   "general-6",
+   "general-18",
+   "english-6",
+   "general-15",
+   "general-33",
+   "music-11",
+   "music-16",
+   "music-32",
+   "music-48",
+   "news-7",
+   "general-8",
+   "general-10",
+   "general-31",
+   "general-36",
+   "english-11",
+   "english-15",
+   "english-27",
+   "english-29",
+   "general-22",
+   "english-5"
+  ]
+ },
+ "fixed": [
+  {
+   "id": "music-48",
+   "nameAr": "راديو هلا",
+   "status": "fixed",
+   "oldUrls": [
+    "http://hala-alrayamedia.radioca.st/;"
+   ],
+   "newUrls": [
+    "http://hala-alrayamedia.radioca.st/;"
+   ],
+   "source": "radio-browser",
+   "candidate": {
+    "name": "Radio Hala",
+    "url": "http://hala-alrayamedia.radioca.st/;",
+    "codec": "MP3",
+    "bitrate": 160,
+    "votes": 46,
+    "country": "Jordan",
+    "kind": "audio"
+   }
+  },
+  {
+   "id": "general-36",
+   "nameAr": "راديو لبنان",
+   "status": "fixed",
+   "oldUrls": [
+    "http://media2.streambrothers.com:2020/stream/8194"
+   ],
+   "newUrls": [
+    "http://edge.mixlr.com/channel/qtqeb"
+   ],
+   "source": "radio-browser",
+   "candidate": {
+    "name": "Radio Liban Libre",
+    "url": "http://edge.mixlr.com/channel/qtqeb",
+    "codec": "MP3",
+    "bitrate": 0,
+    "votes": 8422,
+    "country": "Lebanon",
+    "kind": "audio"
+   }
+  }
+ ],
+ "unfixed": [
+  {
+   "id": "nasheed-8",
+   "nameAr": "إسلامينا",
+   "status": "unfixed",
+   "oldUrls": [
+    "http://islamina.com/radio.mp3"
+   ],
+   "newUrls": [
+    "http://islamina.com/radio.mp3"
+   ]
+  },
+  {
+   "id": "news-3",
+   "nameAr": "العربية FM",
+   "status": "unfixed",
+   "oldUrls": [
+    "http://fm.alarabiya.net/fm/myStream/playlist.m3u8"
+   ],
+   "newUrls": [
+    "http://fm.alarabiya.net/fm/myStream/playlist.m3u8"
+   ]
+  },
+  {
+   "id": "news-4",
+   "nameAr": "العربي",
+   "status": "unfixed",
+   "oldUrls": [
+    "http://l3.itworkscdn.net/alarabyradiolive/alarabyradio_audio/icecast.audio"
+   ],
+   "newUrls": [
+    "http://l3.itworkscdn.net/alarabyradiolive/alarabyradio_audio/icecast.audio"
+   ]
+  },
+  {
+   "id": "general-6",
+   "nameAr": "صوت كل لبنان",
+   "status": "unfixed",
+   "oldUrls": [
+    "http://l3.itworkscdn.net/itwaudio/9054/stream"
+   ],
+   "newUrls": [
+    "http://l3.itworkscdn.net/itwaudio/9054/stream"
+   ]
+  },
+  {
+   "id": "general-18",
+   "nameAr": "صوت كل لبنان",
+   "status": "unfixed",
+   "oldUrls": [
+    "http://audio.osina.cloud:9323/stream"
+   ],
+   "newUrls": [
+    "http://audio.osina.cloud:9323/stream"
+   ]
+  },
+  {
+   "id": "english-6",
+   "nameAr": "العربية FM",
+   "status": "unfixed",
+   "oldUrls": [
+    "http://fm.alarabiya.net/fm/myStream/chunklist_w1173383407.m3u8"
+   ],
+   "newUrls": [
+    "http://fm.alarabiya.net/fm/myStream/chunklist_w1173383407.m3u8"
+   ]
+  },
+  {
+   "id": "general-15",
+   "nameAr": "فيم FM لبنان",
+   "status": "unfixed",
+   "oldUrls": [
+    "http://l3.itworkscdn.net/itwaudio/9044/stream"
+   ],
+   "newUrls": [
+    "http://l3.itworkscdn.net/itwaudio/9044/stream"
+   ]
+  },
+  {
+   "id": "general-33",
+   "nameAr": "أنغامي",
+   "status": "unfixed",
+   "oldUrls": [
+    "http://radio.avazfarsi.com:8010/radio.mp3"
+   ],
+   "newUrls": [
+    "http://radio.avazfarsi.com:8010/radio.mp3"
+   ]
+  },
+  {
+   "id": "music-11",
+   "nameAr": "صوت الغد",
+   "status": "unfixed",
+   "oldUrls": [
+    "http://l3.itworkscdn.net/itwaudio/9030/stream"
+   ],
+   "newUrls": [
+    "http://l3.itworkscdn.net/itwaudio/9030/stream"
+   ]
+  },
+  {
+   "id": "music-16",
+   "nameAr": "صوت الغد - طرب",
+   "status": "unfixed",
+   "oldUrls": [
+    "http://sawtelghad.org:7007/;"
+   ],
+   "newUrls": [
+    "http://sawtelghad.org:7007/;"
+   ]
+  },
+  {
+   "id": "music-32",
+   "nameAr": "مدي 1 طرب",
+   "status": "unfixed",
+   "oldUrls": [
+    "http://cdn.live.easybroadcast.io/medi1radio/Tarab"
+   ],
+   "newUrls": [
+    "http://cdn.live.easybroadcast.io/medi1radio/Tarab"
+   ]
+  },
+  {
+   "id": "news-7",
+   "nameAr": "عزيز المصطفي",
+   "status": "unfixed",
+   "oldUrls": [
+    "http://d3ctxlq1ktw2nl.cloudfront.net/production/2022-0-3/240607172-44100-2-afb2485b0c30e.mp3"
+   ],
+   "newUrls": [
+    "http://d3ctxlq1ktw2nl.cloudfront.net/production/2022-0-3/240607172-44100-2-afb2485b0c30e.mp3"
+   ]
+  },
+  {
+   "id": "general-8",
+   "nameAr": "سومر FM العراق",
+   "status": "unfixed",
+   "oldUrls": [
+    "http://l3.itworkscdn.net/itwaudio/9012/stream"
+   ],
+   "newUrls": [
+    "http://l3.itworkscdn.net/itwaudio/9012/stream"
+   ]
+  },
+  {
+   "id": "general-10",
+   "nameAr": "ألف ألف FM",
+   "status": "unfixed",
+   "oldUrls": [
+    "http://alifalifjobs.com/radio/8000/AlifAlifLive.mp3"
+   ],
+   "newUrls": [
+    "http://alifalifjobs.com/radio/8000/AlifAlifLive.mp3"
+   ]
+  },
+  {
+   "id": "general-31",
+   "nameAr": "تلفزيون سوريا",
+   "status": "unfixed",
+   "oldUrls": [
+    "http://stream2.syria.fm/syriatv1live/syriatv_audio/icecast.audio"
+   ],
+   "newUrls": [
+    "http://stream2.syria.fm/syriatv1live/syriatv_audio/icecast.audio"
+   ]
+  },
+  {
+   "id": "english-11",
+   "nameAr": "راديو عثمانية FM",
+   "status": "unfixed",
+   "oldUrls": [
+    "http://ssl.aloncast.com:1595/"
+   ],
+   "newUrls": [
+    "http://ssl.aloncast.com:1595/"
+   ]
+  },
+  {
+   "id": "english-15",
+   "nameAr": "شبكة برازيل مباشر الدوحة",
+   "status": "unfixed",
+   "oldUrls": [
+    "http://sonicpanel.oficialserver.com:7164/"
+   ],
+   "newUrls": [
+    "http://sonicpanel.oficialserver.com:7164/"
+   ]
+  },
+  {
+   "id": "english-27",
+   "nameAr": "الشارقة",
+   "status": "unfixed",
+   "oldUrls": [
+    "http://l3.itworkscdn.net/smcradiolive/smcradiolive/icecast.audio"
+   ],
+   "newUrls": [
+    "http://l3.itworkscdn.net/smcradiolive/smcradiolive/icecast.audio"
+   ]
+  },
+  {
+   "id": "english-29",
+   "nameAr": "راديو كول هجليل هعليون",
+   "status": "unfixed",
+   "oldUrls": [
+    "http://radio.streamgates.net/stream/galil"
+   ],
+   "newUrls": [
+    "http://radio.streamgates.net/stream/galil"
+   ]
+  },
+  {
+   "id": "general-22",
+   "nameAr": "فريد فيلم راديو (عربية)",
+   "status": "unfixed",
+   "oldUrls": [
+    "http://s10.webradio-hosting.com/proxy/fredradioar/stream"
+   ],
+   "newUrls": [
+    "http://s10.webradio-hosting.com/proxy/fredradioar/stream"
+   ]
+  },
+  {
+   "id": "english-5",
+   "nameAr": "راديو NBC 90.1 - ناروي",
+   "status": "unfixed",
+   "oldUrls": [
+    "http://studio.901nbcfm.com.au:8902/newstream"
+   ],
+   "newUrls": [
+    "http://studio.901nbcfm.com.au:8902/newstream"
+   ]
+  }
+ ],
+ "cleaned": [
+  {
+   "id": "quran-17",
+   "nameAr": "سعد الغامدي",
+   "status": "cleaned",
+   "oldUrls": [
+    "http://qurango.net/radio/saad_alghamdi",
+    "http://backup.qurango.net/radio/saad_alghamdi"
+   ],
+   "newUrls": [
+    "http://backup.qurango.net/radio/saad_alghamdi"
+   ]
+  }
+ ],
+ "totalFixed": 2,
+ "totalUnfixed": 21,
+ "totalCleaned": 1
+}
