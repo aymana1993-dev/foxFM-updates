@@ -22,6 +22,7 @@ import os
 import re
 import sys
 import time
+import unicodedata
 import urllib.request
 from datetime import datetime, timezone, timedelta
 
@@ -35,6 +36,8 @@ RIYADH = timezone(timedelta(hours=3))
 NAMES_FILE = "channel_names.json"
 LOGOS_FILE = "channel_logos.json"
 OUTPUT_FILE = "schedule.json"
+LIVESCORE_API = "https://prod-public-api.livescore.com/v1/api/app/date/soccer/%s/3?locale=en"
+RESULTS_CACHE_FILE = "results_cache.json"
 
 ARTICLE = re.compile(r"<article\b[^>]*\bdata-match-card\b[^>]*>")
 SPORT = re.compile(r'data-sport-section="([^"]+)"')
@@ -563,12 +566,193 @@ def to_json(matches):
             "home": m["homeAr"] or m["home"], "homeEn": m["home"], "homeLogo": m["homeLogo"],
             "away": m["awayAr"] or m["away"], "awayEn": m["away"], "awayLogo": m["awayLogo"],
             "satellites": m["satellites"],
+            **({"status": m["status"], "homeScore": m["homeScore"], "awayScore": m["awayScore"]}
+               if m.get("status") in ("finished", "live") and m.get("homeScore") is not None
+               and m.get("awayScore") is not None else {}),
             "channels": [{"name": c["name"], "commentator": c["commentator"], "online": c["online"],
                           "local": c["local"], "limited": c["limited"], "logo": c["logo"],
                           "sat": c["sat"], "tunings": c["tunings"], "coverage": c["coverage"]} for c in chs],
         })
     return {"matches": out, "fetchedZone": "Asia/Riyadh", "fetchedAt": int(time.time() * 1000)}
 
+
+
+# ---------------------------------------------------------------- match results (1.50)
+STOP_TOKENS = {"fc","cf","sc","ac","ca","cd","cs","club","the","de","of","al","el","as","ss","us","sv","tsv","vfl","vfb","bk","if","fk","sk","nk","hnk","krc","rsc","afc"}
+TOKEN_ALIASES = {"utd":["united"],"est":["esperance"],"st":["saint"],"ste":["saint"]}
+LIVESCORE_FINISHED = {"ft","aet","ap","awd","wo","after et","after pen","after penalties"}
+LIVESCORE_POSTPONED = {"postponed","pst","cancelled","canceled","abandoned","susp","suspended","int","interrupted"}
+
+def norm_name(name):
+    t = html_decode(name or "").strip().lower()
+    t = unicodedata.normalize("NFKD", t)
+    t = "".join(ch for ch in t if not unicodedata.combining(ch))
+    repl = {"ı":"i","ş":"s","ğ":"g","ü":"u","ö":"o","ç":"c","ø":"o","å":"a","ß":"ss","æ":"ae","œ":"oe"}
+    t = "".join(repl.get(ch, ch) for ch in t)
+    return re.sub(r"[^a-z0-9]+", " ", t).strip()
+
+def name_tokens(name):
+    toks = [t for t in norm_name(name).split() if len(t) > 1 and t not in STOP_TOKENS]
+    return toks or [t for t in norm_name(name).split() if t]
+
+def _tok_match(a, b):
+    if a == b or (len(a) >= 4 and b.startswith(a)) or (len(b) >= 4 and a.startswith(b)):
+        return True
+    for alt in TOKEN_ALIASES.get(a, []):
+        if alt == b or (len(alt) >= 4 and (b.startswith(alt) or alt.startswith(b))): return True
+    for alt in TOKEN_ALIASES.get(b, []):
+        if alt == a or (len(alt) >= 4 and (a.startswith(alt) or alt.startswith(a))): return True
+    return False
+
+def team_similarity(a, b):
+    ta, tb = name_tokens(a), name_tokens(b)
+    if not ta or not tb: return 0.0
+    short, long_ = (ta, tb) if len(ta) <= len(tb) else (tb, ta)
+    return sum(1 for tok in short if any(_tok_match(tok, o) for o in long_)) / float(len(short))
+
+def parse_esd(value):
+    s = str(value or "").strip()
+    if len(s) >= 12 and s[:12].isdigit():
+        return "%s-%s-%s" % (s[0:4], s[4:6], s[6:8]), "%s:%s" % (s[8:10], s[10:12])
+    return "", ""
+
+def fetch_livescore(date_str, log=None):
+    ymd = str(date_str).replace("-", "")
+    url = LIVESCORE_API % ymd
+    last = ""
+    for attempt in range(2):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json", "Referer": "https://www.livescore.com/"})
+            with urllib.request.urlopen(req, timeout=15) as r:
+                data = json.loads(r.read().decode("utf-8", "replace"))
+            events = []
+            for stage in data.get("Stages") or []:
+                for e in stage.get("Events") or []:
+                    t1 = (e.get("T1") or [{}])[0].get("Nm") or ""
+                    t2 = (e.get("T2") or [{}])[0].get("Nm") or ""
+                    d, t = parse_esd(e.get("Esd"))
+                    events.append({"date": d or date_str, "time": t, "home": t1, "away": t2,
+                                   "eps": str(e.get("Eps") or "").strip(), "tr1": e.get("Tr1"), "tr2": e.get("Tr2")})
+            if log is not None: log.append("livescore %s: %d events" % (date_str, len(events)))
+            return events
+        except Exception as ex:
+            last = str(ex); time.sleep(0.8 + 0.4 * attempt)
+    if log is not None: log.append("livescore %s failed: %s" % (date_str, last))
+    return []
+
+def event_status(ev):
+    eps = str(ev.get("eps") or "").strip(); low = eps.lower()
+    if low in LIVESCORE_FINISHED or low.startswith("ft"): return "finished"
+    if low in ("ns", "not started"): return "scheduled"
+    if low in LIVESCORE_POSTPONED: return "postponed"
+    if low in ("ht","half time","half-time") or "'" in eps or any(c.isdigit() for c in eps) or low in ("et","live","pen"):
+        return "live"
+    if ev.get("tr1") not in (None, "") and ev.get("tr2") not in (None, ""): return "live"
+    return "scheduled"
+
+def to_int_score(v):
+    if v is None or v == "": return None
+    try: return int(str(v).strip())
+    except Exception: return None
+
+def time_minutes(hhmm):
+    try:
+        parts = str(hhmm).strip().split(":"); return int(parts[0]) * 60 + int(parts[1])
+    except Exception: return -10**6
+
+def best_event(match, events):
+    m_date = match.get("date") or match.get("riyadhDate") or ""
+    m_time = time_minutes(match.get("time") or match.get("riyadhTime") or "")
+    home = match.get("homeEn") or match.get("home") or ""
+    away = match.get("awayEn") or match.get("away") or ""
+    best, best_score = None, 0.0
+    for ev in events or []:
+        if ev.get("date") != m_date: continue
+        diff = abs(time_minutes(ev.get("time") or "") - m_time)
+        if diff > 45: continue
+        hs = team_similarity(home, ev.get("home") or "")
+        as_ = team_similarity(away, ev.get("away") or "")
+        if hs < 0.5 or as_ < 0.5: continue
+        score = (hs + as_) / 2.0 - diff * 0.0005
+        if score > best_score: best, best_score = ev, score
+    return best
+
+def result_key(date, home, away):
+    return "%s|%s|%s" % (date, norm_name(home), norm_name(away))
+
+def load_results_cache(path=RESULTS_CACHE_FILE):
+    try:
+        data = json.load(open(path, encoding="utf-8")); return data if isinstance(data, dict) else {}
+    except Exception: return {}
+
+def save_results_cache(cache, path=RESULTS_CACHE_FILE):
+    try:
+        dates = [str(v.get("date") or "") for v in cache.values() if isinstance(v, dict) and v.get("date")]
+        if dates:
+            base = datetime.strptime(max(dates), "%Y-%m-%d")
+            cutoff = (base - timedelta(days=14)).strftime("%Y-%m-%d")
+            cache = {k: v for k, v in cache.items() if str((v or {}).get("date") or "") >= cutoff}
+    except Exception: pass
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(cache, f, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+    return len(cache)
+
+def apply_results(matches, events_by_date, cache, now_ms):
+    stats = {"matched": 0, "finished": 0, "live": 0, "total": len(matches or [])}
+    for m in matches or []:
+        date = m.get("date") or m.get("riyadhDate") or ""
+        home_en = m.get("homeEn") or m.get("home") or ""
+        away_en = m.get("awayEn") or m.get("away") or ""
+        key = result_key(date, home_en, away_en)
+        ev = best_event(m, events_by_date.get(date) or [])
+        res = None
+        if ev is not None:
+            stats["matched"] += 1
+            st = event_status(ev); h, a = to_int_score(ev.get("tr1")), to_int_score(ev.get("tr2"))
+            if st in ("finished", "live") and h is not None and a is not None:
+                res = {"status": st, "homeScore": h, "awayScore": a}
+                prev = cache.get(key) or {}
+                if not (prev.get("status") == "finished" and st != "finished"):
+                    cache[key] = {"date": date, "home": home_en, "away": away_en, "status": st,
+                                  "homeScore": h, "awayScore": a, "source": "livescore.com", "updatedAt": now_ms}
+        if res is None:
+            cached = cache.get(key)
+            if cached and cached.get("status") in ("finished", "live") and cached.get("homeScore") is not None and cached.get("awayScore") is not None:
+                res = {"status": cached["status"], "homeScore": int(cached["homeScore"]), "awayScore": int(cached["awayScore"])}
+        if res is not None:
+            m["status"] = res["status"]; m["homeScore"] = res["homeScore"]; m["awayScore"] = res["awayScore"]
+            stats["finished" if res["status"] == "finished" else "live"] += 1
+    return stats
+
+def enrich_results(matches, log=None):
+    cache = load_results_cache(); now_ms = int(time.time() * 1000)
+    dates = sorted({str(m.get("date") or m.get("riyadhDate") or "") for m in matches or []} - {""})
+    events_by_date = {d: fetch_livescore(d, log) for d in dates}
+    stats = apply_results(matches, events_by_date, cache, now_ms)
+    saved = save_results_cache(cache)
+    if log is not None:
+        log.append("results: matched %d/%d, finished %d, live %d (cache %d) source=livescore.com" % (
+            stats["matched"], stats["total"], stats["finished"], stats["live"], saved))
+    return stats
+
+def results_only():
+    try:
+        data = json.load(open(OUTPUT_FILE, encoding="utf-8"))
+    except Exception as e:
+        print("schedule.json unreadable:", e, file=sys.stderr); return 1
+    matches = data.get("matches") or []
+    log = []; before = json.dumps(matches, ensure_ascii=False, sort_keys=True)
+    enrich_results(matches, log)
+    for line in log: print(line)
+    after = json.dumps(matches, ensure_ascii=False, sort_keys=True)
+    if before != after:
+        data["matches"] = matches; data["resultsUpdatedAt"] = int(time.time() * 1000)
+        with open(OUTPUT_FILE, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
+        print("updated schedule.json results, matches", len(matches), "bytes", os.path.getsize(OUTPUT_FILE))
+    else:
+        print("results unchanged (%d matches)" % len(matches))
+    return 0
 
 def main():
     log = []
@@ -608,6 +792,12 @@ def main():
         named, missing, len(live), before, len(names), ", saved channel_names.json" if saved else ""))
     print("channel logos: %d/%d (logo map %d -> %d%s)" % (
         with_logo, total_ch, before_logos, len(logos), ", saved channel_logos.json" if saved_logos else ""))
+    try:
+        enrich_results(matches, log)
+        for line in log:
+            if line.startswith("livescore") or line.startswith("results:"): print(line)
+    except Exception as e:
+        print("results fetch failed (schedule kept without new scores):", e, file=sys.stderr)
     root = to_json(matches)
     with open(OUTPUT_FILE, "w", encoding="utf-8") as f:
         json.dump(root, f, ensure_ascii=False, separators=(",", ":"))
@@ -736,7 +926,31 @@ def run_tests():
     assert nm["channels"][0]["name"] == "New Test TV", nm
     assert "New Test TV" in logos and logos["New Test TV"] == "", logos.get("New Test TV")
     print("PASS test_new_channel_auto_add")
-    # Case 3: the generated schedule.json has real names everywhere
+    # Case 3: results matching (Livescore events -> schedule fields)
+    events = [
+        {"date":"2026-12-18","time":"22:30","home":"Bayern Munich","away":"Werder Bremen","eps":"FT","tr1":"2","tr2":"1"},
+        {"date":"2026-12-18","time":"20:30","home":"Frosinone","away":"Lazio","eps":"67'","tr1":"0","tr2":"6"},
+        {"date":"2026-12-18","time":"20:00","home":"Amed Sportif","away":"Goztepe","eps":"FT","tr1":"3","tr2":"0"},
+        {"date":"2026-12-18","time":"23:00","home":"West Bromwich Albion","away":"Sheffield United","eps":"FT","tr1":"2","tr2":"2"},
+        {"date":"2026-12-18","time":"22:00","home":"Esperance","away":"Petro Atletico","eps":"FT","tr1":"1","tr2":"0"},
+        {"date":"2026-12-18","time":"22:45","home":"US Oberlauterbach/Eberbach","away":"Strasbourg","eps":"NS","tr1":None,"tr2":None},
+    ]
+    def _rm(h, a, t): return {"date":"2026-12-18","time":t,"homeEn":h,"awayEn":a}
+    rms = [_rm("Bayern","Bremen","22:30"), _rm("Frosinone","Lazio","20:30"), _rm("Amedspor","Göztepe","20:00"),
+           _rm("West Brom","Sheffield Utd","23:00"), _rm("EST","Petro de Luanda","22:00"),
+           _rm("Oberlauterbach Eberbach","Strasbourg","22:45"), _rm("Al-Ain","Al-Sadd","19:00")]
+    rcache = {}
+    rst = apply_results(rms, {"2026-12-18": events}, rcache, 1)
+    assert rms[0].get("status") == "finished" and rms[0].get("homeScore") == 2 and rms[0].get("awayScore") == 1, rms[0]
+    assert rms[1].get("status") == "live" and rms[1].get("homeScore") == 0 and rms[1].get("awayScore") == 6, rms[1]
+    assert rms[2].get("homeScore") == 3 and rms[3].get("homeScore") == 2 and rms[4].get("awayScore") == 0, rms[2:5]
+    assert "status" not in rms[5] and "status" not in rms[6], rms[5:7]
+    assert rst["finished"] == 4 and rst["live"] == 1 and rst["matched"] == 6, rst
+    rms2 = [_rm("Bayern","Bremen","22:30")]
+    apply_results(rms2, {"2026-12-18": []}, rcache, 2)
+    assert rms2[0].get("status") == "finished" and rms2[0].get("homeScore") == 2, rms2[0]
+    print("PASS test_results_matching: finished/live/unmatched + cache")
+    # Case 4: the generated schedule.json has real names everywhere
     if not os.path.exists(OUTPUT_FILE):
         print("schedule.json not present; skipping live check")
         return
@@ -758,12 +972,20 @@ def run_tests():
                 assert names_list, "%s vs %s has no channels" % (home, away)
                 assert any(expected in n for n in names_list), (home, away, expected, names_list)
                 print("PASS live %s vs %s: %s%s" % (home, away, expected, " / " + " / ".join(names_list[:3])))
-    print("PASS live schedule: %d matches, all channels named" % len(matches))
+    finished = [m for m in matches if m.get("status") == "finished"]
+    for m in finished:
+        assert isinstance(m.get("homeScore"), int) and isinstance(m.get("awayScore"), int), m
+    for m in matches:
+        if "homeScore" in m or "awayScore" in m:
+            assert isinstance(m.get("homeScore"), int) and isinstance(m.get("awayScore"), int), m
+    print("PASS live schedule: %d matches, all channels named, %d with finished results" % (len(matches), len(finished)))
 
 
 if __name__ == "__main__":
     if "--sort-catalog" in sys.argv:
         sys.exit(0 if sort_catalog_file() else 1)
+    elif "--results-only" in sys.argv:
+        sys.exit(results_only())
     elif "--test" in sys.argv:
         run_tests()
     else:
