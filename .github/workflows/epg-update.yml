@@ -1,0 +1,36 @@
+name: Update Fox FM data (EPG + matches)
+
+on:
+  schedule:
+    # Daily at 01:20 UTC (04:20 in Yemen/Riyadh, GMT+3)
+    - cron: '20 1 * * *'
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/epg_build.py'
+      - 'scripts/schedule_build.py'
+      - '.github/workflows/epg-update.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  data:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build epg.json from the official beIN EPG endpoint
+        run: python3 scripts/epg_build.py
+      - name: Build schedule.json from live-feed.net
+        run: python3 scripts/schedule_build.py
+      - name: Commit data files when they changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add epg.json schedule.json
+          if git diff --cached --quiet; then
+            echo "data unchanged"
+          else
+            git commit -m "Update Fox FM data ($(date -u +%F))"
+            git push
+          fi
