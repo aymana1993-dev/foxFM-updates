@@ -36,6 +36,7 @@ RIYADH = timezone(timedelta(hours=3))
 NAMES_FILE = "channel_names.json"
 LOGOS_FILE = "channel_logos.json"
 LEAGUE_LOGOS_FILE = "league_logos.json"
+CURATED_LOGO_MARK = "/schedule-icons/leagues/"
 OUTPUT_FILE = "schedule.json"
 LIVESCORE_API = "https://prod-public-api.livescore.com/v1/api/app/date/soccer/%s/3?locale=en"
 RESULTS_CACHE_FILE = "results_cache.json"
@@ -1207,20 +1208,33 @@ def collect_league_logos(matches, logos):
 
 
 def apply_league_logos(matches, logos):
-    """Fill leagueLogo on every match whose competition has a cached icon (all days)."""
+    """Fill leagueLogo on every match whose competition has a cached icon (all days).
+
+    A curated logo (one Pally hosts under schedule-icons/leagues/) replaces a logo
+    that came from the feed, so the big competitions always show the same crisp icon.
+    """
     filled = 0
     for m in matches:
-        if str(m.get("leagueLogo") or "").strip():
-            continue
+        cur = str(m.get("leagueLogo") or "").strip()
+        first = None
+        curated = None
         for k in league_logo_keys(m):
             u = logos.get(k)
-            if u:
-                m["leagueLogo"] = u
-                filled += 1
+            if not u:
+                continue
+            if CURATED_LOGO_MARK in u:
+                curated = u
                 break
+            if first is None:
+                first = u
+        if curated:
+            if curated != cur:
+                m["leagueLogo"] = curated
+                filled += 1
+        elif first and not cur:
+            m["leagueLogo"] = first
+            filled += 1
     return filled
-
-
 _LETTER_AR = {"a": "أ", "b": "ب", "c": "ج", "d": "د", "e": "هـ", "f": "و", "g": "ز", "h": "ح"}
 _PHASE_AR = {
     "final": "النهائي", "semi-finals": "نصف النهائي", "semi-final": "نصف النهائي",
