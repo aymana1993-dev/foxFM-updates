@@ -1,0 +1,111 @@
+name: Diag livefeed schedule
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diag:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Probe live-feed guide API
+        run: |
+          python3 - <<'PY'
+          import http.cookiejar, json, re, urllib.request, urllib.error
+
+          UA = ("Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) "
+                "Chrome/120.0.0.0 Mobile Safari/537.36")
+          BASE = "https://live-feed.net"
+
+          class H:
+              def __init__(self):
+                  self.jar = http.cookiejar.CookieJar()
+                  self.op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar))
+              def req(self, url, method="GET", body=None, ct=None, extra=None):
+                  h = {"User-Agent": UA, "Referer": BASE + "/tv-guide", "Origin": BASE,
+                       "Accept-Language": "ar,en;q=0.8", "Cache-Control": "no-store"}
+                  if ct:
+                         h["Content-Type"] = ct
+                  if extra:
+                      h.update(extra)
+                  data = body.encode("utf-8") if isinstance(body, str) else body
+                  r = urllib.request.Request(url, data=data, headers=h, method=method)
+                  try:
+                      with self.op.open(r, timeout=15) as resp:
+                          return resp.getcode(), resp.read().decode("utf-8", "replace"), dict(resp.headers)
+                  except urllib.error.HTTPError as e:
+                      return e.code, e.read().decode("utf-8", "replace"), dict(e.headers)
+                  except Exception as e:
+                      return 0, str(e), {}
+
+          def dates(html):
+              return sorted(set(re.findall(r'data-server-date="([^"]+)"', html or "")))
+
+          http = H()
+          code, page, hd = http.req(BASE + "/tv-guide")
+          print("DIAG tv-guide status", code, "len", len(page))
+          print("DIAG scripts", re.findall(r'<script[^>]*\bsrc="([^"]+)"', page))
+          print("DIAG inline-script-count", len(re.findall(r"<script(?![^>]*\bsrc=)[^>]*>", page)))
+          i = page.find("guide-date-tabs")
+          print("DIAG date-tabs-snippet", re.sub(r"\s+", " ", page[i-200:i+900]) if i >= 0 else "none")
+          for d in ("2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23"):
+              print("DIAG page-has-date", d, page.count(d))
+
+          gcode, gbody, ghd = http.req(BASE + "/api/gallery/guide")
+          hl = {k.lower(): v for k, v in ghd.items()}
+          rev = re.sub(r'^W/|"', "", hl.get("x-gallery-revision", "") or hl.get("etag", "")).strip()
+          chal = hl.get("x-gallery-challenge", "")
+          print("DIAG api-guide status", gcode, "rev", rev[:12], "challenge", bool(chal), "dates", dates(gbody))
+
+          scode, _, _ = http.req(BASE + "/api/key/session", "POST", chal, "text/plain;charset=UTF-8")
+          print("DIAG session status", scode)
+
+          header_variants = [
+              {"X-Gallery-Date": "2026-12-21"},
+              {"X-Date": "2026-12-21"},
+              {"X-Guide-Date": "2026-12-21"},
+              {"X-Requested-Date": "2026-12-21"},
+          ]
+          for hv in header_variants:
+              c, b, _ = http.req(BASE + "/api/gallery/guide", extra=hv)
+              print("DIAG get-header", list(hv)[0], c, "dates", dates(b), "len", len(b))
+
+          get_variants = [
+              "?date=2026-12-21", "?day=2026-12-21", "?d=2026-12-21", "?day_offset=2",
+              "?offset=2", "?next=2", "?page=2", "?tab=2", "?scope=2026-12-21",
+          ]
+          for q in get_variants:
+              c, b, _ = http.req(BASE + "/api/gallery/guide" + q)
+              print("DIAG get-query", q, c, "dates", dates(b), "len", len(b))
+
+          post_bodies = [
+              {"date": "2026-12-21"},
+              {"day": "2026-12-21"},
+              {"day_offset": 2},
+              {"offset": 2},
+              {"mode": "guide", "date": "2026-12-21"},
+              {"scope": "2026-12-21"},
+              {"mode": "guide", "day": 2},
+          ]
+          for pb in post_bodies:
+              c, b, _ = http.req(BASE + "/api/gallery/guide", "POST", json.dumps(pb), "application/json")
+              print("DIAG post-guide", json.dumps(pb), c, "dates", dates(b), "len", len(b))
+
+          urls = sorted(set(re.findall(r'(/api/[A-Za-z0-9_\-/]+)', page)))
+          print("DIAG page-api-paths", urls[:60])
+          for js in re.findall(r'<script[^>]*\bsrc="([^"]+)"', page):
+              jurl = js if js.startswith("http") else BASE + ("" if js.startswith("/") else "/") + js
+              c, b, _ = http.req(jurl)
+              print("DIAG j{", js, c, "len", len(b))
+              print("DIAG js-api", js, sorted(set(re.findall(r'(/api/[A-Za-z0-9_\-/]+)', b)))[:40])
+              print("DIAG -js-dates", js, sorted(set(re.findall(r'(date|day|offset)[A-Za-z_\-]{0,12}', b, re.I)))[:30])
+
+          scopes = re.findall(r'data-reveal-scope="([^"]+)"', gbody)
+          print("DIAG scopes", len(scopes), scopes[:5])
+          if scopes:
+              payload = json.dumps({"mode": "details", "matches": [scopes[0]], "revision": rev})
+              c, b, _ = http.req(BASE + "/api/gallery/guide/channels", "POST", payload, "application/json")
+              print("DIAG channels-first", c, "len", len(b), "head", b[:120].replace("\n", " "))
+          PY
