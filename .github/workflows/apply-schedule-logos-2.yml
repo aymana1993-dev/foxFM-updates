@@ -1,0 +1,129 @@
+name: Schedule order + league logos 2 (19 Dec 2026)
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-schedule-logos-2.yml'
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Patch schedule builder and league logo cache
+        run: |
+          python3 - <<'PY'
+          import base64, json, os, urllib.request, zlib
+
+          edits = json.loads(zlib.decompress(base64.b64decode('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')))
+          path = 'scripts/schedule_build.py'
+          src = open(path, encoding='utf-8').read()
+          if 'league_logo_keys' not in src:
+              lines = src.splitlines(keepends=True)
+              for i1, i2, new in sorted(edits, key=lambda e: -e[0]):
+                  lines[i1:i2] = new.splitlines(keepends=True)
+              out = ''.join(lines)
+              open(path, 'w', encoding='utf-8').write(out)
+              print('patched', path, 'from', len(src), 'to', len(out), 'chars')
+          else:
+              print(path, 'already patched')
+
+          wf = '.github/workflows/epg-update.yml'
+          w = open(wf, encoding='utf-8').read()
+          old = 'channel_logos.json results_cache.json'
+          new = 'channel_logos.json league_logos.json results_cache.json'
+          if new not in w:
+              assert old in w, 'git add line not found'
+              w = w.replace(old, new, 1)
+              open(wf, 'w', encoding='utf-8').write(w)
+              print('patched', wf)
+          else:
+              print(wf, 'already has league_logos.json')
+
+          os.makedirs('schedule-icons/leagues', exist_ok=True)
+          UA = 'Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36'
+          RAW = 'https://raw.githubusercontent.com/aymana1993-dev/foxFM-updates/main/schedule-icons/leagues/'
+          sofascore = {
+              'algeria': 841,
+              'tunisia': 984,
+              'oman': 965,
+              'kuwait': 1002,
+              'uae': 971,
+              'jordan': 929,
+              'libya': 16641,
+              'intercontinental': 23674,
+              'saudi_super_cup': 2119,
+          }
+          got = {}
+          for name, tid in sofascore.items():
+              url = 'https://img.sofascore.com/api/v1/unique-tournament/%d/image' % tid
+              try:
+                  hdrs = {'User-Agent': UA}
+                  req = urllib.request.Request(url, headers=hdrs)
+                  with urllib.request.urlopen(req, timeout=20) as r:
+                      data = r.read()
+                      ctype = r.headers.get('Content-Type', '')
+                  if data[:8] == b'\x89PNG\r\n\x1a\n' or 'image' in ctype:
+                      open('schedule-icons/leagues/%s.png' % name, 'wb').write(data)
+                      got[name] = len(data)
+                      print('logo ok', name, tid, len(data), ctype)
+                  else:
+                      print('logo bad', name, tid, len(data), ctype)
+              except Exception as e:
+                  print('logo fail', name, tid, e)
+
+          seeds = {
+              'c208': 'https://live-feed.net/static/schedule-icons/football/competitions/Africa/Caf%20Confederations%20Cup/Caf%20Confederations%20Cup.png',
+              'c94': 'https://live-feed.net/static/schedule-icons/football/competitions/Egypt/Premier%20League/Premier%20League.png',
+              'n:morocco|botola pro': 'https://live-feed.net/static/schedule-icons/football/competitions/Morocco/Botola%20Pro/Botola%20Pro.png',
+          }
+          mapping = {
+              'c733': 'algeria',
+              'n:tunisia|ligue i': 'tunisia',
+              'n:oman|professional league': 'oman',
+              'n:kuwait|premier league': 'kuwait',
+              'n:united arab emirates|pro league': 'uae',
+              'n:jordan|pro league': 'jordan',
+              'n:libya|premier league': 'libya',
+              'c358': 'intercontinental',
+              'n:saudi arabia|super cup': 'saudi_super_cup',
+          }
+          for key, name in mapping.items():
+              if name in got:
+                  seeds[key] = RAW + name + '.png'
+          try:
+              cur = json.load(open('league_logos.json', encoding='utf-8'))
+              logos = dict(cur.get('logos') if isinstance(cur.get('logos'), dict) else cur)
+          except Exception:
+              logos = {}
+          for k, v in seeds.items():
+              logos[k] = v
+          data = json.dumps({'logos': {k: logos[k] for k in sorted(logos)}}, ensure_ascii=False, separators=(',', ':'), sort_keys=True)
+          open('league_logos.json', 'w', encoding='utf-8').write(data)
+          print('league_logos.json', len(logos), 'entries', sorted(got))
+          PY
+      - name: Rebuild schedule and run tests
+        run: |
+          set -e
+          python3 scripts/schedule_build.py
+          python3 scripts/schedule_build.py --sort-catalog
+          python3 scripts/schedule_build.py --test
+      - name: Commit schedule order and league logos
+        run: |
+          set -e
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add scripts/schedule_build.py .github/workflows/epg-update.yml league_logos.json schedule-icons schedule.json schedule_stats.json channel_names.json channel_logos.json results_cache.json
+          if git diff --cached --quiet; then
+            echo "no changes staged"
+          else
+            git commit -m "Schedule: strongest leagues first + league logo cache"
+          fi
+          for i in 1 2 3 4 5; do
+            echo "push attempt $i"
+            if git pull --rebase origin main && git push origin main; then
+              echo "pushed"
+              break
+            fi
+            sleep 6
+          done
