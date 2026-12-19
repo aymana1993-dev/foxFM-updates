@@ -542,39 +542,69 @@ def load(log=None):
 
 
 def to_json(matches):
-    matches.sort(key=lambda m: (m["date"], m["time"]))
+    """1.5.01: compact schedule.json for all leagues and all days (Livescore + live-feed channels).
+
+    Only the fields the app reads are written; live-feed-only fields (riyadhDate/timeRaw, scope,
+    satellites) are kept for the matches that came from live-feed, and livescore-only rows carry
+    no channels key at all so the file stays small.
+    """
+    matches.sort(key=lambda m: (m.get("date") or "", m.get("time") or "",
+                                m.get("leagueKey") or "", m.get("league") or "", m.get("home") or ""))
     out = []
     for m in matches:
-        raw = False
-        local_day, local_clock = m["date"], m["time"]
-        try:
-            dt = datetime.strptime(m["date"] + " " + m["time"], "%Y-%m-%d %H:%M").replace(tzinfo=RIYADH)
-            # Devices in Yemen run UTC+3 like Riyadh; keep the Riyadh wall clock the app expects.
-            yemen = dt
-            local_day = yemen.strftime("%Y-%m-%d")
-            local_clock = yemen.strftime("%H:%M")
-        except Exception:
-            raw = True
-        chs = sorted(m["channels"], key=lambda c: 0 if c["online"] else (2 if not c["commentator"] else 1))
-        out.append({
-            "scope": m["scope"], "date": local_day, "time": local_clock,
-            "riyadhDate": m["date"], "riyadhTime": m["time"], "timeRaw": raw,
-            "sport": m["sport"], "country": m["country"],
-            "league": m["leagueAr"] or m["league"], "leagueEn": m["league"],
-            "leagueLogo": m["leagueLogo"], "leagueColorStart": m["leagueColorStart"],
-            "leagueColorEnd": m["leagueColorEnd"],
-            "home": m["homeAr"] or m["home"], "homeEn": m["home"], "homeLogo": m["homeLogo"],
-            "away": m["awayAr"] or m["away"], "awayEn": m["away"], "awayLogo": m["awayLogo"],
-            "satellites": m["satellites"],
-            **({"status": m["status"], "homeScore": m["homeScore"], "awayScore": m["awayScore"]}
-               if m.get("status") in ("finished", "live") and m.get("homeScore") is not None
-               and m.get("awayScore") is not None else {}),
-            "channels": [{"name": c["name"], "commentator": c["commentator"], "online": c["online"],
-                          "local": c["local"], "limited": c["limited"], "logo": c["logo"],
-                          "sat": c["sat"], "tunings": c["tunings"], "coverage": c["coverage"]} for c in chs],
-        })
+        rec = {"date": m["date"], "time": m["time"]}
+        if m.get("leagueKey"):
+            rec["leagueKey"] = m["leagueKey"]
+        league_en = m.get("league") or ""
+        league_ar = m.get("leagueAr") or league_en
+        rec["league"] = league_ar
+        rec["leagueEn"] = league_en
+        if m.get("leagueLogo"):
+            rec["leagueLogo"] = m["leagueLogo"]
+        if m.get("leagueColorStart"):
+            rec["leagueColorStart"] = m["leagueColorStart"]
+        if m.get("leagueColorEnd"):
+            rec["leagueColorEnd"] = m["leagueColorEnd"]
+        if m.get("country"):
+            rec["country"] = m["country"]
+        if m.get("countryAr"):
+            rec["countryAr"] = m["countryAr"]
+        sport = m.get("sport") or ""
+        if sport and sport != "football":
+            rec["sport"] = sport
+        if m.get("stageAr"):
+            rec["stage"] = m["stageAr"]
+        if m.get("stage"):
+            rec["stageEn"] = m["stage"]
+        rec["home"] = m.get("homeAr") or m.get("home") or ""
+        rec["homeEn"] = m.get("home") or ""
+        if m.get("homeLogo"):
+            rec["homeLogo"] = m["homeLogo"]
+        rec["away"] = m.get("awayAr") or m.get("away") or ""
+        rec["awayEn"] = m.get("away") or ""
+        if m.get("awayLogo"):
+            rec["awayLogo"] = m["awayLogo"]
+        if m.get("lf"):
+            rec["riyadhDate"] = m.get("riyadhDate") or m["date"]
+            rec["riyadhTime"] = m.get("riyadhTime") or m["time"]
+            rec["timeRaw"] = bool(m.get("timeRaw", False))
+            if m.get("scope"):
+                rec["scope"] = m["scope"]
+        if m.get("satellites"):
+            rec["satellites"] = m["satellites"]
+        chs = m.get("channels") or []
+        if chs and m.get("lf"):
+            rec["channels"] = [{"name": c["name"], "commentator": c["commentator"], "online": c["online"],
+                                "local": c["local"], "limited": c["limited"], "logo": c["logo"],
+                                "sat": c["sat"], "tunings": c["tunings"], "coverage": c["coverage"]}
+                               for c in chs]
+        if m.get("status"):
+            rec["status"] = m["status"]
+        if m.get("homeScore") is not None and m.get("awayScore") is not None:
+            rec["homeScore"] = int(m["homeScore"])
+            rec["awayScore"] = int(m["awayScore"])
+        out.append(rec)
     return {"matches": out, "fetchedZone": "Asia/Riyadh", "fetchedAt": int(time.time() * 1000)}
-
 
 
 # ---------------------------------------------------------------- match results (1.50)
@@ -617,28 +647,21 @@ def parse_esd(value):
     return "", ""
 
 def fetch_livescore(date_str, log=None):
-    ymd = str(date_str).replace("-", "")
-    url = LIVESCORE_API % ymd
-    last = ""
-    for attempt in range(2):
-        try:
-            req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json", "Referer": "https://www.livescore.com/"})
-            with urllib.request.urlopen(req, timeout=15) as r:
-                data = json.loads(r.read().decode("utf-8", "replace"))
-            events = []
-            for stage in data.get("Stages") or []:
-                for e in stage.get("Events") or []:
-                    t1 = (e.get("T1") or [{}])[0].get("Nm") or ""
-                    t2 = (e.get("T2") or [{}])[0].get("Nm") or ""
-                    d, t = parse_esd(e.get("Esd"))
-                    events.append({"date": d or date_str, "time": t, "home": t1, "away": t2,
-                                   "eps": str(e.get("Eps") or "").strip(), "tr1": e.get("Tr1"), "tr2": e.get("Tr2")})
-            if log is not None: log.append("livescore %s: %d events" % (date_str, len(events)))
-            return events
-        except Exception as ex:
-            last = str(ex); time.sleep(0.8 + 0.4 * attempt)
-    if log is not None: log.append("livescore %s failed: %s" % (date_str, last))
-    return []
+    """Minimal event list for result matching (--results-only); the en feed is cached per run."""
+    data = ls_get(date_str, "en", log)
+    events = []
+    if not data:
+        return events
+    for stage in data.get("Stages") or []:
+        for e in stage.get("Events") or []:
+            t1 = (e.get("T1") or [{}])[0].get("Nm") or ""
+            t2 = (e.get("T2") or [{}])[0].get("Nm") or ""
+            d, t = parse_esd(e.get("Esd"))
+            events.append({"date": d or date_str, "time": t, "home": t1, "away": t2,
+                           "eps": str(e.get("Eps") or "").strip(), "tr1": e.get("Tr1"), "tr2": e.get("Tr2")})
+    if log is not None:
+        log.append("livescore %s: %d events" % (date_str, len(events)))
+    return events
 
 def event_status(ev):
     eps = str(ev.get("eps") or "").strip(); low = eps.lower()
@@ -676,6 +699,538 @@ def best_event(match, events):
         score = (hs + as_) / 2.0 - diff * 0.0005
         if score > best_score: best, best_score = ev, score
     return best
+
+# ---------------------------------------------------------------- all-leagues schedule (1.5.01)
+# Livescore public API answers every competition of a date; locale=ar adds Arabic names (Nm is
+# Arabic and NmEn English in each team, CompN/Snm/Cnm Arabic). The Arabic league names from
+# Livescore are machine-translated and sometimes wrong ("Premier League" for the Welsh league,
+# "الدوري الفرنسي الممتاز" for the Algerian Ligue 1), so the well-known competitions below use
+# a curated Arabic name first and Livescore's Arabic only as the fallback.
+LS_DAY_API = "https://prod-public-api.livescore.com/v1/api/app/date/soccer/%s/3?locale=%s"
+LS_TEAM_IMG = "https://lsm-static-prod.livescore.com/medium/"
+LS_BADGE_IMG = "https://storage.livescore.com/images/competition/high/"
+SCHEDULE_DAYS_BACK = 5
+SCHEDULE_DAYS_FORWARD = 5
+STATS_FILE = "schedule_stats.json"
+_LS_CACHE = {}
+
+# "country|name" (lower-case) -> Arabic; country wins over the plain name key.
+_LEAGUE_AR = {
+    # Europe
+    "europe|champions league": "دوري أبطال أوروبا",
+    "europe|uefa champions league": "دوري أبطال أوروبا",
+    "europe|champions league: league phase": "دوري أبطال أوروبا – الدور الرئيسي",
+    "europe|europa league": "الدوري الأوروبي",
+    "europe|uefa europa league": "الدوري الأوروبي",
+    "europe|conference league": "دوري المؤتمر الأوروبي",
+    "europe|uefa conference league": "دوري المؤتمر الأوروبي",
+    "europe|uefa super cup": "كأس السوبر الأوروبي",
+    "europe|nations league": "دوري الأمم الأوروبية",
+    "europe|euro": "كأس أمم أوروبا",
+    "europe|european championship": "كأس أمم أوروبا",
+    "europe|champions league qualification": "تصفيات دوري أبطال أوروبا",
+    "europe|europa conference league qualification": "تصفيات دوري المؤتمر الأوروبي",
+    "europe|club friendly games": "مباريات ودية",
+    "world|club friendly games": "مباريات ودية",
+    "world|friendly international": "مباريات دولية ودية",
+    "world|world cup": "كأس العالم",
+    "world|world cup qualification": "تصفيات كأس العالم",
+    "world|fifa club world cup": "كأس العالم للأندية",
+    "world|olympics": "الألعاب الأولمبية",
+    "south america|copa america": "كأس أمم أمريكا الجنوبية",
+    "africa|africa cup of nations": "كأس أمم أفريقيا",
+    "africa|africa cup of nations qualification": "تصفيات كأس أمم أفريقيا",
+    "africa|caf champions league": "دوري أبطال أفريقيا",
+    "africa|caf champions league qualification": "تصفيات دوري أبطال أفريقيا",
+    "africa|confederation cup": "كأس الكونفيدرالية الأفريقية",
+    "africa|caf confederation cup": "كأس الكونفيدرالية الأفريقية",
+    "asia|afc champions league": "دوري أبطال آسيا",
+    "asia|afc champions league elite": "دوري أبطال آسيا للنخبة",
+    "asia|afc cup": "كأس الاتحاد الآسيوي",
+    "asia|arab club championship": "كأس الأندية العربية",
+    "north america|concacaf champions league": "دوري أبطال الكونكاكاف",
+    "north america|concacaf gold cup": "كأس الكونكاكاف الذهبية",
+    # England
+    "england|premier league": "الدوري الإنجليزي الممتاز",
+    "england|championship": "دوري البطولة الإنجليزية",
+    "england|league 1": "الدوري الإنجليزي الدرجة الأولى",
+    "england|league 2": "الدوري الإنجليزي الدرجة الثانية",
+    "england|national league": "الدوري الوطني الإنجليزي",
+    "england|premier league 2": "الدوري الإنجليزي الممتاز 2",
+    "england|premier league u18": "الدوري الإنجليزي الممتاز تحت 18",
+    "england|fa cup": "كأس الاتحاد الإنجليزي",
+    "england|efl cup": "كأس الرابطة الإنجليزية",
+    "england|carabao cup": "كأس الرابطة الإنجليزية",
+    "england|fa community shield": "درع المجتمع الإنجليزي",
+    # Spain
+    "spain|laliga": "الدوري الإسباني",
+    "spain|la liga": "الدوري الإسباني",
+    "spain|laliga ea sports": "الدوري الإسباني",
+    "spain|segunda division": "الدوري الإسباني الدرجة الثانية",
+    "spain|laliga 2": "الدوري الإسباني الدرجة الثانية",
+    "spain|copa del rey": "كأس ملك إسبانيا",
+    "spain|supercopa": "كأس السوبر الإسباني",
+    "spain|primera division rfef": "الدوري الإسباني الدرجة الثالثة",
+    "libya|premier league": "الدوري الليبي الممتاز",
+    "england|premier league cup": "كأس الرابطة الإنجليزية",
+    "spain|primera division rfef: group 1": "الدوري الإسباني الدرجة الثالثة – المجموعة 1",
+    "spain|primera division rfef: group 2": "الدوري الإسباني الدرجة الثالثة – المجموعة 2",
+    # Italy
+    "italy|serie a": "الدوري الإيطالي",
+    "italy|serie b": "الدوري الإيطالي الدرجة الثانية",
+    "italy|serie c": "الدوري الإيطالي الدرجة الثالثة",
+    "italy|coppa italia": "كأس إيطاليا",
+    "italy|supercoppa": "كأس السوبر الإيطالي",
+    # Germany
+    "germany|bundesliga": "الدوري الألماني",
+    "germany|2. bundesliga": "الدوري الألماني الدرجة الثانية",
+    "germany|3. liga": "الدوري الألماني الدرجة الثالثة",
+    "germany|dfb pokal": "كأس ألمانيا",
+    "germany|frauen-bundesliga": "الدوري الألماني للسيدات",
+    "germany|oberliga: niederrhein": "أوبرليغا نيدرراين",
+    # France
+    "france|ligue 1": "الدوري الفرنسي",
+    "france|ligue 2": "الدوري الفرنسي الدرجة الثانية",
+    "france|coupe de france": "كأس فرنسا",
+    "france|premiere ligue femenine": "الدوري الفرنسي للسيدات",
+    "france|coupe de la ligue": "كأس الرابطة الفرنسية",
+    "france|trophee des champions": "كأس السوبر الفرنسي",
+    # Netherlands / Portugal / Belgium
+    "netherlands|eredivisie": "الدوري الهولندي الممتاز",
+    "netherlands|eerste divisie": "الدوري الهولندي الدرجة الثانية",
+    "netherlands|knvb beker": "كأس هولندا",
+    "portugal|liga portugal": "الدوري البرتغالي",
+    "portugal|liga portugal 2": "الدوري البرتغالي الدرجة الثانية",
+    "portugal|taca de portugal": "كأس البرتغال",
+    "belgium|belgian pro league": "الدوري البلجيكي الممتاز",
+    "belgium|challenger pro league": "دوري التحدي البلجيكي",
+    "belgium|belgian cup": "كأس بلجيكا",
+    # Scotland / Turkiye / Wales / Ireland
+    "scotland|premiership": "الدوري الإسكتلندي الممتاز",
+    "scotland|championship": "دوري البطولة الإسكتلندي",
+    "scotland|scottish championship": "دوري البطولة الإسكتلندي",
+    "scotland|scottish cup": "كأس إسكتلندا",
+    "scotland|league cup": "كأس الرابطة الإسكتلندية",
+    "turkiye|super lig": "الدوري التركي الممتاز",
+    "turkiye|süper lig": "الدوري التركي الممتاز",
+    "turkiye|1st lig": "الدوري التركي الدرجة الأولى",
+    "turkiye|turkish cup": "كأس تركيا",
+    "wales|cymru premier": "الدوري الويلزي الممتاز",
+    "wales|premier league": "الدوري الويلزي الممتاز",
+    "northern ireland|premiership": "الدوري الأيرلندي الشمالي الممتاز",
+    "northern ireland|championship": "دوري البطولة الأيرلندي الشمالي",
+    # Arab world
+    "saudi arabia|saudi professional league": "دوري روشن السعودي",
+    "saudi arabia|saudi league": "دوري روشن السعودي",
+    "saudi arabia|king's cup": "كأس خادم الحرمين الشريفين",
+    "saudi arabia|kings cup": "كأس خادم الحرمين الشريفين",
+    "saudi arabia|saudi super cup": "كأس السوبر السعودي",
+    "saudi arabia|first division": "دوري يلو السعودي",
+    "algeria|ligue 1": "الرابطة الجزائرية الأولى",
+    "algeria|ligue 2": "الرابطة الجزائرية الثانية",
+    "algeria|cup": "كأس الجزائر",
+    "egypt|premier league": "الدوري المصري الممتاز",
+    "egypt|2. division a": "دوري الدرجة الثانية المصري أ",
+    "egypt|cup": "كأس مصر",
+    "morocco|botola pro": "الدوري المغربي الممتاز",
+    "morocco|botola 2": "الدوري المغربي الدرجة الثانية",
+    "tunisia|ligue 1": "الرابطة التونسية الأولى",
+    "tunisia|ligue 2": "الرابطة التونسية الثانية",
+    "united arab emirates|pro league": "دوري أدنوك للمحترفين",
+    "united arab emirates|arabian gulf league": "دوري أدنوك للمحترفين",
+    "united arab emirates|president's cup": "كأس رئيس الإمارات",
+    "qatar|stars league": "دوري نجوم قطر",
+    "qatar|amir cup": "كأس أمير قطر",
+    "kuwait|premier league": "الدوري الكويتي الممتاز",
+    "kuwait|zain premier league": "الدوري الكويتي الممتاز",
+    "kuwait|crown prince cup": "كأس ولي العهد الكويتي",
+    "iraq|premier league": "الدوري العراقي الممتاز",
+    "iraq|stars league": "الدوري العراقي الممتاز",
+    "jordan|jordanian pro league": "الدوري الأردني للمحترفين",
+    "jordan|premier league": "الدوري الأردني للمحترفين",
+    "oman|professional league": "الدوري العماني",
+    "oman|omani league": "الدوري العماني",
+    "bahrain|premier league": "الدوري البحريني الممتاز",
+    "yemen|yemeni league": "الدوري اليمني",
+    "libya|premier league": "الدوري الليبي الممتاز",
+    # rest of Europe
+    "croatia|hnl": "الدوري الكرواتي",
+    "croatia|1st league": "الدوري الكرواتي",
+    "romania|liga 1": "الدوري الروماني",
+    "romania|superliga": "الدوري الروماني",
+    "romania|cupa romaniei": "كأس رومانيا",
+    "austria|bundesliga": "الدوري النمساوي",
+    "austria|cup": "كأس النمسا",
+    "switzerland|super league": "الدوري السويسري الممتاز",
+    "switzerland|challenge league": "دوري التحدي السويسري",
+    "switzerland|swiss cup": "كأس سويسرا",
+    "greece|super league": "الدوري اليوناني الممتاز",
+    "greece|super league 2": "الدوري اليوناني الدرجة الثانية",
+    "greece|cup": "كأس اليونان",
+    "ukraine|premier league": "الدوري الأوكراني الممتاز",
+    "russia|premier league": "الدوري الروسي الممتاز",
+    "poland|ekstraklasa": "الدوري البولندي الممتاز",
+    "czech republic|first league": "الدوري التشيكي",
+    "denmark|superliga": "الدوري الدنماركي",
+    "norway|eliteserien": "الدوري النرويجي",
+    "sweden|allsvenskan": "الدوري السويدي",
+    "serbia|super liga": "الدوري الصربي",
+    "israel|premier league": "الدوري الإسرائيلي الممتاز",
+    "israel|ligat haal": "الدوري الإسرائيلي الممتاز",
+    "israel|liga leumit": "الدوري الإسرائيلي الدرجة الثانية",
+    "kosovo|superleague": "دوري كوسوفو الممتاز",
+    "kosovo|superliga": "دوري كوسوفو الممتاز",
+    "gibraltar|national league": "الدوري الجبلطاري الوطني",
+    # Asia / Oceania
+    "iran|persian gulf pro league": "الدوري الإيراني للمحترفين",
+    "indonesia|super league": "الدوري الإندونيسي",
+    "malaysia|super league": "الدوري الماليزي الممتاز",
+    "vietnam|v-league": "الدوري الفيتنامي",
+    "australia|a-league": "الدوري الأسترالي",
+    "japan|j1 league": "الدوري الياباني",
+    "china|super league": "الدوري الصيني الممتاز",
+    # Americas
+    "united states|mls": "الدوري الأمريكي",
+    "mexico|liga mx": "الدوري المكسيكي الممتاز",
+    "brazil|serie a": "الدوري البرازيلي",
+    "argentina|primera division": "الدوري الأرجنتيني",
+    "argentina|liga profesional": "الدوري الأرجنتيني",
+    "bolivia|primera division": "الدوري البوليفي",
+    "uruguay|primera division": "الدوري الأوروغواياني",
+    "ecuador|liga pro": "الدوري الإكوادوري",
+    "chile|primera division": "الدوري التشيلي",
+    "colombia|primera a": "الدوري الكولومبي",
+    "paraguay|primera division": "الدوري الباراغواياني",
+    "peru|liga 1": "الدوري البيروفي",
+    "venezuela|primera division": "الدوري الفنزويلي",
+    # Africa (other)
+    "botswana|premier league": "الدوري البوتسواني الممتاز",
+    "burkina faso|ligue 1": "الدوري البوركيني",
+    "niger|super ligue": "الدوري النيجري",
+    "guatemala|liga nacional": "الدوري الغواتيمالي",
+    "guatemala|liga nacional: apertura play-off": "الدوري الغواتيمالي – الأوبرها",
+}
+# Competition ids (Livescore CompId) for the same names, used when the country is spelled
+# differently ("Turkey" / "Turkiye") or a stage has no country.
+_LEAGUE_AR_ID = {
+    "67": "الدوري الألماني", "77": "الدوري الإيطالي", "426": "كأس فرنسا", "64": "الدوري الهولندي الممتاز",
+    "70": "دوري البطولة الإنجليزية", "71": "الدوري الإنجليزي الدرجة الأولى", "123": "الدوري الوطني الإنجليزي",
+    "32": "الدوري التركي الممتاز", "403": "دوري روشن السعودي", "73": "الدوري البلجيكي الممتاز",
+    "769": "دوري البطولة الإسكتلندي", "110": "الدوري الإيطالي الدرجة الثانية", "91": "الدوري الألماني الدرجة الثانية",
+    "107": "الدوري الهولندي الدرجة الثانية", "128": "الدوري الأسترالي", "436": "الدوري الروماني",
+    "711": "الدوري الفرنسي للسيدات", "223": "دوري أبطال أفريقيا", "208": "كأس الكونفيدرالية الأفريقية",
+    "733": "الرابطة الجزائرية الأولى", "687": "الدوري الألماني الدرجة الثالثة", "1034": "الدوري الإندونيسي",
+    "283": "الدوري الإسرائيلي الدرجة الثانية", "198": "الدوري الإيطالي الدرجة الثالثة",
+    "196": "الدوري البرتغالي الدرجة الثانية", "165": "الدوري التركي الدرجة الأولى", "130": "الدوري الويلزي الممتاز",
+    "184": "دوري التحدي البلجيكي", "36": "الدوري الأوروبي", "39": "دوري أبطال أوروبا",
+}
+
+_LETTER_AR = {"a": "أ", "b": "ب", "c": "ج", "d": "د", "e": "هـ", "f": "و", "g": "ز", "h": "ح"}
+_PHASE_AR = {
+    "final": "النهائي", "semi-finals": "نصف النهائي", "semi-final": "نصف النهائي",
+    "semi-finals": "نصف النهائي", "quarter-finals": "ربع النهائي", "quarter-final": "ربع النهائي",
+    "round of 16": "دور الـ16", "round of 32": "دور الـ32", "play-off": "الملحق",
+    "play-offs": "الملحق", "playoff": "الملحق", "playoffs": "الملحق", "regular season": "الدور المنتظم",
+    "qualification": "التصفيات", "qualification round": "التصفيات", "apertura": "الأوبرها",
+    "clausura": "الكلوسورا", "league phase": "الدور الرئيسي", "group stage": "دور المجموعات",
+}
+
+
+def _k(s):
+    return re.sub(r"\s+", " ", (s or "").strip().lower())
+
+
+def has_arabic(s):
+    return any("\u0600" <= ch <= "\u06ff" for ch in (s or ""))
+
+
+def phase_ar(text):
+    """Arabic label for a short stage part ("Group B", "Semi-finals", ...)."""
+    low = _k(text)
+    if not low:
+        return ""
+    if low in _PHASE_AR:
+        return _PHASE_AR[low]
+    m = re.match(r"^(?:group|grp\.?)\s*([a-h])$", low)
+    if m:
+        return "المجموعة " + _LETTER_AR.get(m.group(1), m.group(1))
+    m = re.match(r"^(?:group|grp\.?)\s*([a-h])\s*[-–—:\s]\s*(.+)$", low)
+    if m:
+        rest = phase_ar(m.group(2))
+        return ("المجموعة " + _LETTER_AR.get(m.group(1), m.group(1))) + (" – " + rest if rest else "")
+    m = re.match(r"^(\d+)(?:st|nd|rd|th) round$", low)
+    if m:
+        return "الدور " + m.group(1)
+    return ""
+
+
+def league_ar_for(country, name, ar_name, comp_id=""):
+    ck, nk = _k(country), _k(name)
+    for key in ((ck + "|" + nk) if ck and nk else "", nk):
+        if key and key in _LEAGUE_AR:
+            return _LEAGUE_AR[key]
+    cid = str(comp_id or "").strip()
+    if cid and cid in _LEAGUE_AR_ID:
+        return _LEAGUE_AR_ID[cid]
+    ar = (ar_name or "").strip()
+    if ar and has_arabic(ar) and _k(ar) != nk:
+        return ar
+    return (name or ar or "").strip()
+
+
+def darken_hex(hex6, factor=0.62):
+    try:
+        r = int(hex6[0:2], 16); g = int(hex6[2:4], 16); b = int(hex6[4:6], 16)
+        return "#%02x%02x%02x" % (int(r * factor), int(g * factor), int(b * factor))
+    except Exception:
+        return ""
+
+
+def ls_get(date_str, locale, log=None):
+    """One Livescore date feed (locale en or ar), cached for the run."""
+    key = (str(date_str), str(locale))
+    if key in _LS_CACHE:
+        return _LS_CACHE[key]
+    ymd = str(date_str).replace("-", "")
+    url = LS_DAY_API % (ymd, locale)
+    data = None
+    for attempt in range(2):
+        try:
+            req = urllib.request.Request(url, headers={
+                "User-Agent": UA, "Accept": "application/json", "Referer": "https://www.livescore.com/"})
+            with urllib.request.urlopen(req, timeout=20) as r:
+                data = json.loads(r.read().decode("utf-8", "replace"))
+            break
+        except Exception as ex:
+            if log is not None:
+                log.append("livescore %s %s failed: %s" % (date_str, locale, ex))
+            time.sleep(0.6 + 0.4 * attempt)
+    _LS_CACHE[key] = data
+    return data
+
+
+_STAGE_SUFFIX = re.compile(
+    r"^(.+?)\s*[:\-\u2013]\s*((?:group|grp\.?|final|semi|quarter|round of|play[\- ]?off|qualification|regular season|apertura|clausura|league phase|relegation|promotion)\b.*)$",
+    re.I)
+
+
+def split_stage_name(name):
+    """"Libya Premier League: Group A" -> ("Libya Premier League", "Group A"); ordinary names pass through."""
+    m = _STAGE_SUFFIX.match(name or "")
+    if not m:
+        return (name or "").strip(), ""
+    base, rest = m.group(1).strip(), m.group(2).strip()
+    if not base or not rest:
+        return (name or "").strip(), ""
+    return base, rest
+
+
+def fetch_livescore_day(date_str, log=None):
+    """Every competition of one date as schedule match dicts (same shape as live-feed matches)."""
+    en = ls_get(date_str, "en", log)
+    ar = ls_get(date_str, "ar", log)
+    if not en:
+        return []
+    ar_stages = {}
+    for st in (ar or {}).get("Stages") or []:
+        ar_stages[str(st.get("Sid") or "")] = st
+    out = []
+    for st in en.get("Stages") or []:
+        ast = ar_stages.get(str(st.get("Sid") or "")) or {}
+        ar_events = {}
+        for ae in ast.get("Events") or []:
+            ar_events[str(ae.get("Eid") or "")] = ae
+        comp_id = str(st.get("CompId") or "").strip()
+        country = (st.get("Cnm") or st.get("CompD") or "").strip()
+        country_ar = (ast.get("Cnm") or "").strip()
+        if not has_arabic(country_ar):
+            country_ar = ""
+        name_en = (st.get("CompN") or st.get("Snm") or "").strip()
+        if not name_en:
+            continue
+        extra_stage = ""
+        if not (st.get("CompN") or "").strip():
+            base_name, extra_stage = split_stage_name(name_en)
+        name_ar_raw = (ast.get("CompN") or ast.get("Snm") or "").strip()
+        lkey = ("c" + comp_id) if comp_id else ("n:" + norm_name(country) + "|" + norm_name(name_en))
+        league_ar = league_ar_for(country, name_en, name_ar_raw, comp_id)
+        badge = (st.get("badgeUrl") or "").strip()
+        first = (st.get("firstColor") or "").strip().lstrip("#")
+        if not re.match(r"^[0-9a-fA-F]{6}$", first):
+            first = ""
+        stage_en = extra_stage
+        st_name_en = (st.get("Snm") or "").strip()
+        if not stage_en and _k(st_name_en) != _k(name_en) and st_name_en:
+            stage_en = st_name_en
+        stage_ar = ""
+        if stage_en:
+            rest = re.sub(r"^" + re.escape(name_en) + r"\s*[:\-–—]\s*", "", stage_en, flags=re.I).strip()
+            if not rest:
+                rest = stage_en
+            stage_ar = phase_ar(rest)
+            if not stage_ar:
+                st_ar = (ast.get("Snm") or "").strip()
+                if has_arabic(st_ar) and _k(st_ar) != _k(name_en):
+                    stage_ar = st_ar
+            if not stage_ar and _k(rest) in _PHASE_AR:
+                stage_ar = _PHASE_AR[_k(rest)]
+        for e in st.get("Events") or []:
+            eid = str(e.get("Eid") or "")
+            ae = ar_events.get(eid) or {}
+            d, t = parse_esd(e.get("Esd"))
+            if not d:
+                continue
+            t1 = (e.get("T1") or [{}])[0] or {}
+            t2 = (e.get("T2") or [{}])[0] or {}
+            a1 = (ae.get("T1") or [{}])[0] or {}
+            a2 = (ae.get("T2") or [{}])[0] or {}
+            home_en = (t1.get("Nm") or "").strip()
+            away_en = (t2.get("Nm") or "").strip()
+            if not home_en or not away_en:
+                continue
+            home_ar = (a1.get("Nm") or "").strip() if has_arabic(a1.get("Nm") or "") else ""
+            away_ar = (a2.get("Nm") or "").strip() if has_arabic(a2.get("Nm") or "") else ""
+            eps = str(e.get("Eps") or "").strip()
+            tr1, tr2 = to_int_score(e.get("Tr1")), to_int_score(e.get("Tr2"))
+            stt = event_status({"eps": eps, "tr1": tr1, "tr2": tr2})
+            img1 = (t1.get("Img") or "").strip()
+            img2 = (t2.get("Img") or "").strip()
+            rec = {
+                "eid": eid, "scope": "",
+                "date": d, "time": t,
+                "sport": "football",
+                "country": country, "countryAr": country_ar,
+                "league": name_en, "leagueAr": league_ar,
+                "leagueKey": lkey,
+                "leagueLogo": (LS_BADGE_IMG + badge) if badge else "",
+                "leagueColorStart": ("#" + first) if first else "",
+                "leagueColorEnd": darken_hex(first) if first else "",
+                "stage": stage_en, "stageAr": stage_ar,
+                "home": home_en, "homeAr": home_ar,
+                "homeLogo": (LS_TEAM_IMG + img1) if img1 else "",
+                "away": away_en, "awayAr": away_ar,
+                "awayLogo": (LS_TEAM_IMG + img2) if img2 else "",
+                "satellites": "", "channels": [],
+                "eps": eps, "tr1": tr1, "tr2": tr2,
+                "source": "livescore",
+            }
+            if stt in ("finished", "live") and tr1 is not None and tr2 is not None:
+                rec["status"] = stt; rec["homeScore"] = tr1; rec["awayScore"] = tr2
+            elif stt == "postponed":
+                rec["status"] = "postponed"
+            else:
+                rec["status"] = "scheduled"
+            out.append(rec)
+    if log is not None:
+        log.append("livescore all %s: %d matches, %d competitions" % (date_str, len(out), len(en.get("Stages") or [])))
+    return out
+
+
+def schedule_days(now=None):
+    """The schedule window: 5 days back, today and 5 days forward (Riyadh dates, yyyy-mm-dd)."""
+    base = (now or datetime.now(RIYADH)).date() if isinstance(now, datetime) else (now or datetime.now(RIYADH).date())
+    return [(base + timedelta(days=i)).strftime("%Y-%m-%d")
+            for i in range(-SCHEDULE_DAYS_BACK, SCHEDULE_DAYS_FORWARD + 1)]
+
+
+def merge_livefeed(ls_matches, lf_matches):
+    """Overlay live-feed's Arabic names / logos / broadcaster channels on the matching Livescore rows.
+
+    Returns (ls_matches, unmatched_lf_matches, merged_count). Matched rows keep their Livescore
+    league key, status and score and gain live-feed's date/time, names, league name, logos,
+    satellites and channels[].
+    """
+    by_date = {}
+    for i, r in enumerate(ls_matches):
+        by_date.setdefault(r.get("date") or "", []).append(i)
+    used = set()
+    unmatched = []
+    merged = 0
+    for lm in lf_matches or []:
+        d = lm.get("date") or ""
+        cand = by_date.get(d) or []
+        t = time_minutes(lm.get("time") or "")
+        home, away = lm.get("home") or "", lm.get("away") or ""
+        best_i, best_score = -1, 0.0
+        for i in cand:
+            if i in used:
+                continue
+            r = ls_matches[i]
+            diff = abs(time_minutes(r.get("time") or "") - t)
+            if diff > 45:
+                continue
+            hs = team_similarity(home, r.get("home") or "")
+            as_ = team_similarity(away, r.get("away") or "")
+            if hs < 0.5 or as_ < 0.5:
+                continue
+            sc = (hs + as_) / 2.0 - diff * 0.0005
+            if sc > best_score:
+                best_i, best_score = i, sc
+        if best_i < 0:
+            lm["leagueKey"] = "lf:" + norm_name(lm.get("country") or "") + "|" + norm_name(lm.get("league") or "")
+            unmatched.append(lm)
+            continue
+        used.add(best_i)
+        merged += 1
+        r = ls_matches[best_i]
+        r["lf"] = True
+        r["scope"] = lm.get("scope") or ""
+        r["date"] = lm.get("date") or r["date"]
+        r["time"] = lm.get("time") or r["time"]
+        r["riyadhDate"] = lm.get("date") or r["date"]
+        r["riyadhTime"] = lm.get("time") or r["time"]
+        r["timeRaw"] = bool(lm.get("timeRaw", False))
+        r["home"] = lm.get("home") or r.get("home")
+        r["homeAr"] = lm.get("homeAr") or r.get("homeAr") or r.get("home")
+        r["homeLogo"] = lm.get("homeLogo") or r.get("homeLogo") or ""
+        r["away"] = lm.get("away") or r.get("away")
+        r["awayAr"] = lm.get("awayAr") or r.get("awayAr") or r.get("away")
+        r["awayLogo"] = lm.get("awayLogo") or r.get("awayLogo") or ""
+        if not r.get("league"):
+            r["league"] = lm.get("league") or ""
+        if not r.get("leagueAr"):
+            r["leagueAr"] = lm.get("leagueAr") or r.get("league") or ""
+        if not r.get("leagueLogo"):
+            r["leagueLogo"] = lm.get("leagueLogo") or ""
+        if lm.get("leagueColorStart"):
+            r["leagueColorStart"] = lm.get("leagueColorStart")
+        if lm.get("leagueColorEnd"):
+            r["leagueColorEnd"] = lm.get("leagueColorEnd")
+        if lm.get("country"):
+            r["country"] = lm.get("country")
+        if lm.get("sport"):
+            r["sport"] = lm.get("sport")
+        r["satellites"] = lm.get("satellites") or ""
+        r["channels"] = lm.get("channels") or []
+        # live-feed's own result fields (if the schedule already carried any) never override Livescore
+        if r.get("status") not in ("finished", "live") and lm.get("status") in ("finished", "live"):
+            r["status"] = lm["status"]
+            if lm.get("homeScore") is not None and lm.get("awayScore") is not None:
+                r["homeScore"], r["awayScore"] = int(lm["homeScore"]), int(lm["awayScore"])
+    return ls_matches, unmatched, merged
+
+
+def schedule_stats(matches, merged_count):
+    days = {}
+    leagues = {}
+    for m in matches:
+        d = m.get("date") or ""
+        info = days.setdefault(d, {"matches": 0, "leagues": set(), "withChannels": 0})
+        info["matches"] += 1
+        info["leagues"].add(m.get("leagueKey") or m.get("league") or "")
+        if m.get("channels"):
+            info["withChannels"] += 1
+        leagues[m.get("leagueEn") or m.get("league") or ""] = leagues.get(m.get("leagueEn") or m.get("league") or "", 0) + 1
+    return {
+        "generatedAt": int(time.time() * 1000),
+        "window": {"back": SCHEDULE_DAYS_BACK, "forward": SCHEDULE_DAYS_FORWARD},
+        "total": len(matches),
+        "mergedLiveFeed": merged_count,
+        "leaguesTotal": len(leagues),
+        "days": {d: {"matches": v["matches"], "leagues": len(v["leagues"]), "withChannels": v["withChannels"]}
+                 for d, v in sorted(days.items())},
+    }
+
 
 def result_key(date, home, away):
     return "%s|%s|%s" % (date, norm_name(home), norm_name(away))
@@ -719,7 +1274,14 @@ def apply_results(matches, events_by_date, cache, now_ms):
             cached = cache.get(key)
             if cached and cached.get("status") in ("finished", "live") and cached.get("homeScore") is not None and cached.get("awayScore") is not None:
                 res = {"status": cached["status"], "homeScore": int(cached["homeScore"]), "awayScore": int(cached["awayScore"])}
+        if res is not None and m.get("status") == "finished" and res.get("status") != "finished":
+            # a match already recorded as finished is never turned back into live/scheduled
+            res = {"status": "finished", "homeScore": m.get("homeScore", res.get("homeScore")),
+                   "awayScore": m.get("awayScore", res.get("awayScore"))}
         if res is not None:
+            if (m.get("status"), m.get("homeScore"), m.get("awayScore")) == (res["status"], res["homeScore"], res["awayScore"]):
+                stats["finished" if res["status"] == "finished" else "live"] += 1
+                continue
             m["status"] = res["status"]; m["homeScore"] = res["homeScore"]; m["awayScore"] = res["awayScore"]
             stats["finished" if res["status"] == "finished" else "live"] += 1
     return stats
@@ -742,7 +1304,16 @@ def results_only():
         print("schedule.json unreadable:", e, file=sys.stderr); return 1
     matches = data.get("matches") or []
     log = []; before = json.dumps(matches, ensure_ascii=False, sort_keys=True)
-    enrich_results(matches, log)
+    today = datetime.now(RIYADH).date()
+    present = {str(m.get("date") or "") for m in matches}
+    want = [(today + timedelta(days=i)).strftime("%Y-%m-%d") for i in (0, 1, -1)]
+    dates = [d for d in want if d in present]
+    cache = load_results_cache(); now_ms = int(time.time() * 1000)
+    events_by_date = {d: fetch_livescore(d, log) for d in dates}
+    stats = apply_results(matches, events_by_date, cache, now_ms)
+    save_results_cache(cache)
+    log.append("results: %d dates, matched %d/%d, finished %d, live %d" % (
+        len(dates), stats["matched"], stats["total"], stats["finished"], stats["live"]))
     for line in log: print(line)
     after = json.dumps(matches, ensure_ascii=False, sort_keys=True)
     if before != after:
@@ -761,12 +1332,10 @@ def main():
     try:
         matches, live = load(log)
     except Exception as e:
-        print("fetch failed:", e, file=sys.stderr)
+        print("live-feed fetch failed:", e, file=sys.stderr)
     for line in log:
         print(line)
-    if not matches:
-        print("No matches fetched; leaving schedule.json unchanged.")
-        return
+    lf = matches or []
     # Token map fallback from previous successful reveals, updated with anything newly revealed.
     names = load_names_cache()
     before = len(names)
@@ -784,24 +1353,68 @@ def main():
             url = resolve_asset(ic)
             if url:
                 logos[n] = url
-    named, missing = fill_names(matches, names, logos)
+    if lf:
+        named, missing = fill_names(lf, names, logos)
+        with_logo = sum(1 for m in lf for c in m["channels"] if c.get("logo"))
+        total_ch = sum(len(m["channels"]) for m in lf)
+        print("channels named: %d missing: %d (live tokens this run: %d, cache %d -> %d%s)" % (
+            named, missing, len(live), before, len(names), ", saved channel_names.json" if saved else ""))
+        print("channel logos: %d/%d (logo map %d -> %d%s)" % (
+            with_logo, total_ch, before_logos, len(logos), ""))
     saved_logos = save_logo_map(logos)
-    with_logo = sum(1 for m in matches for c in m["channels"] if c.get("logo"))
-    total_ch = sum(len(m["channels"]) for m in matches)
-    print("channels named: %d missing: %d (live tokens this run: %d, cache %d -> %d%s)" % (
-        named, missing, len(live), before, len(names), ", saved channel_names.json" if saved else ""))
-    print("channel logos: %d/%d (logo map %d -> %d%s)" % (
-        with_logo, total_ch, before_logos, len(logos), ", saved channel_logos.json" if saved_logos else ""))
-    try:
-        enrich_results(matches, log)
-        for line in log:
-            if line.startswith("livescore") or line.startswith("results:"): print(line)
-    except Exception as e:
-        print("results fetch failed (schedule kept without new scores):", e, file=sys.stderr)
-    root = to_json(matches)
+
+    # 1.5.01: every competition of every day in the window (-5 .. +5 days) from Livescore.
+    days = schedule_days()
+    lf_dates = {str(m.get("date") or "") for m in lf if m.get("date")}
+    all_days = list(days) + sorted(d for d in lf_dates if d not in days)
+    ls_all = []
+    seen_eids = set()
+    ls_log = []
+    for d in all_days:
+        for r in fetch_livescore_day(d, ls_log):
+            eid = r.get("eid") or ""
+            if eid and eid in seen_eids:
+                continue
+            if eid:
+                seen_eids.add(eid)
+            ls_all.append(r)
+    for line in ls_log:
+        print(line)
+    if not ls_all and not lf:
+        print("No matches fetched; leaving schedule.json unchanged.")
+        return
+
+    # Merge: live-feed rows give Arabic names/logos/league titles and the broadcaster channels.
+    merged, unmatched, merged_count = merge_livefeed(ls_all, lf)
+    events_by_date = {}
+    for r in ls_all:
+        events_by_date.setdefault(r.get("date") or "", []).append({
+            "date": r.get("date") or "", "time": r.get("time") or "",
+            "home": r.get("home") or "", "away": r.get("away") or "",
+            "eps": r.get("eps") or "", "tr1": r.get("tr1"), "tr2": r.get("tr2")})
+    cache = load_results_cache(); now_ms = int(time.time() * 1000)
+    if unmatched:
+        ust = apply_results(unmatched, events_by_date, cache, now_ms)
+        save_results_cache(cache)
+        print("live-feed matches without a Livescore row: %d (from cache: finished %d, live %d)" % (
+            len(unmatched), ust["finished"], ust["live"]))
+    all_matches = merged + unmatched
+    root = to_json(all_matches)
     with open(OUTPUT_FILE, "w", encoding="utf-8") as f:
         json.dump(root, f, ensure_ascii=False, separators=(",", ":"))
-    print("wrote schedule.json matches", len(root["matches"]), "bytes", os.path.getsize(OUTPUT_FILE))
+    stats = schedule_stats(root["matches"], merged_count)
+    stats["bytes"] = os.path.getsize(OUTPUT_FILE)
+    stats["liveFeedMatches"] = len(lf)
+    stats["liveFeedOnly"] = len(unmatched)
+    try:
+        with open(STATS_FILE, "w", encoding="utf-8") as f:
+            json.dump(stats, f, ensure_ascii=False, separators=(",", ":"))
+    except Exception as e:
+        print("stats not written:", e)
+    print("wrote schedule.json matches %d (leagues %d, live-feed merged %d, live-feed only %d) bytes %d" % (
+        len(root["matches"]), stats["leaguesTotal"], merged_count, len(unmatched), os.path.getsize(OUTPUT_FILE)))
+    for d, v in stats["days"].items():
+        print("  %s: %d matches, %d leagues, %d with channels" % (d, v["matches"], v["leagues"], v["withChannels"]))
 
 
 # ---------------------------------------------------------------- catalog sorting
@@ -950,6 +1563,67 @@ def run_tests():
     apply_results(rms2, {"2026-12-18": []}, rcache, 2)
     assert rms2[0].get("status") == "finished" and rms2[0].get("homeScore") == 2, rms2[0]
     print("PASS test_results_matching: finished/live/unmatched + cache")
+    # Case 3b: curated Arabic league names beat wrong machine translations (1.5.01)
+    assert league_ar_for("Wales", "Cymru Premier", "الدوري الإنجليزي الممتاز") == "الدوري الويلزي الممتاز"
+    assert league_ar_for("Algeria", "Ligue 1", "الدوري الفرنسي الممتاز") == "الرابطة الجزائرية الأولى"
+    assert league_ar_for("Germany", "Bundesliga", "الدوري الألماني") == "الدوري الألماني"
+    assert league_ar_for("Botswana", "Premier League", "Premier League") == "الدوري البوتسواني الممتاز"
+    assert league_ar_for("Nowhere", "Some New Cup", "كأس جديد") == "كأس جديد"
+    assert league_ar_for("Nowhere", "Unknown League", "Unknown League") == "Unknown League"
+    print("PASS test_league_names_ar")
+    # Case 3c: stage labels ("Group B", "Semi-finals")
+    assert phase_ar("Group B") == "المجموعة ب"
+    assert phase_ar("Group A") == "المجموعة أ"
+    assert phase_ar("Semi-finals") == "نصف النهائي"
+    print("PASS test_phase_ar")
+    # Case 3d: the schedule window is today -5 .. today +5 (11 days)
+    from datetime import date as _date
+    ds = schedule_days(_date(2026, 12, 18))
+    assert len(ds) == 11 and ds[0] == "2026-12-13" and ds[5] == "2026-12-18" and ds[-1] == "2026-12-23", ds
+    print("PASS test_schedule_window:", ds[0], "..", ds[-1], len(ds), "days")
+    # Case 3e: merge keeps the Livescore league key/status and the live-feed channels of a multi-channel match
+    lsr = {"eid": "1", "date": "2026-12-18", "time": "19:00", "sport": "football", "country": "Africa",
+           "countryAr": "إفريقيا", "league": "CAF Champions League", "leagueAr": "دوري أبطال أفريقيا",
+           "leagueKey": "c223", "leagueLogo": "badge.png", "leagueColorStart": "#0c6f32", "leagueColorEnd": "#103a1b",
+           "stage": "CAF Champions League: Group D", "stageAr": "مجموعة د",
+           "home": "Pyramids FC", "homeAr": "بيراميدز", "homeLogo": "ls1.png",
+           "away": "Al Hilal Omdurman", "awayAr": "الهلال", "awayLogo": "ls2.png",
+           "satellites": "", "channels": [], "eps": "FT", "tr1": 1, "tr2": 1,
+           "status": "finished", "homeScore": 1, "awayScore": 1, "source": "livescore"}
+    lfm = {"scope": "8", "date": "2026-12-18", "time": "19:00", "sport": "football", "country": "Africa",
+           "league": "Caf Champions League", "leagueAr": "دوري أبطال أفريقيا", "leagueLogo": "lf-league.png",
+           "leagueColorStart": "", "leagueColorEnd": "", "satellites": "4.0W 26.0E",
+           "home": "Pyramids", "homeAr": "بيراميدز", "homeLogo": "lf1.png",
+           "away": "Al-Hilal", "awayAr": "الهلال", "awayLogo": "lf2.png",
+           "channels": [
+               {"name": "Bein Sport 1", "commentator": "جواد بدة", "online": False, "local": False,
+                "limited": False, "logo": "lf-ch1.svg", "sat": "", "tunings": ["10810 H 27500"], "coverage": ""},
+               {"name": "Time Sport", "commentator": "طارق حسن", "online": False, "local": True,
+                "limited": False, "logo": "", "sat": "", "tunings": [], "coverage": ""},
+               {"name": "5 Plus [Amos]", "commentator": "", "online": False, "local": False,
+                "limited": False, "logo": "", "sat": "Dror 4.0W", "tunings": ["11259 V 30000"], "coverage": ""}]}
+    merged, unmatched, nm = merge_livefeed([lsr], [lfm])
+    assert nm == 1 and not unmatched and len(merged) == 1, (nm, unmatched)
+    mm = merged[0]
+    assert mm["leagueKey"] == "c223" and mm["status"] == "finished" and mm["homeScore"] == 1 and mm["awayScore"] == 1
+    assert len(mm["channels"]) == 3 and mm["lf"] is True and mm["homeLogo"] == "lf1.png"
+    assert mm["home"] == "Pyramids" and mm["homeAr"] == "بيراميدز", mm
+    j = to_json(merged)["matches"][0]
+    assert j["leagueKey"] == "c223" and len(j["channels"]) == 3 and j["status"] == "finished"
+    assert j["home"] == "بيراميدز" and j["homeEn"] == "Pyramids" and j["homeLogo"] == "lf1.png"
+    assert j["league"] == "دوري أبطال أفريقيا" and j["leagueEn"] == "CAF Champions League", (j["league"], j["leagueEn"])
+    assert j.get("stageEn") and j.get("stage")
+    # a stage packed into the stage name without a competition name ("Libya Premier League: Group A")
+    assert split_stage_name("Libya Premier League: Group A") == ("Libya Premier League", "Group A")
+    assert split_stage_name("Oberliga: Niederrhein") == ("Oberliga: Niederrhein", "")
+    # a Livescore-only match (no broadcaster) carries no channels key at all, keeping the file compact
+    lsr2 = dict(lsr); lsr2.update({"eid": "2", "home": "Other FC", "homeAr": "أخر", "away": "Team B", "awayAr": "ب",
+                                   "status": "scheduled", "channels": [], "satellites": ""})
+    lsr2.pop("homeScore", None); lsr2.pop("awayScore", None)
+    j2 = to_json([lsr2])["matches"][0]
+    assert "channels" not in j2 and "satellites" not in j2 and j2["status"] == "scheduled"
+    print("PASS test_merge_multichannel: 3 channels kept, league key c223, finished 1-1, livescore-only row has no channels key")
+
     # Case 4: the generated schedule.json has real names everywhere
     if not os.path.exists(OUTPUT_FILE):
         print("schedule.json not present; skipping live check")
@@ -978,6 +1652,29 @@ def run_tests():
     for m in matches:
         if "homeScore" in m or "awayScore" in m:
             assert isinstance(m.get("homeScore"), int) and isinstance(m.get("awayScore"), int), m
+    # 1.5.01: all leagues + the 11-day window + league keys + no duplicate rows
+    all_dates = sorted({m.get("date") for m in matches if m.get("date")})
+    assert len(all_dates) >= 3, all_dates
+    assert all(m.get("leagueKey") for m in matches), "some matches have no leagueKey"
+    leagues = sorted({m.get("leagueEn") for m in matches if m.get("leagueEn")})
+    assert len(leagues) >= 10, len(leagues)
+    no_channels = [m for m in matches if not m.get("channels")]
+    assert len(no_channels) >= 20, "expected many Livescore-only matches"
+    seen_dup = {}
+    for m in matches:
+        k = (m.get("date"), m.get("time"), m.get("homeEn"), m.get("awayEn"))
+        seen_dup[k] = seen_dup.get(k, 0) + 1
+    dups = [k for k, v in seen_dup.items() if v > 1]
+    if dups:
+        print("WARN duplicate schedule rows:", dups[:5])
+    with_ch = [m for m in matches if m.get("channels")]
+    multi = [m for m in with_ch if len(m.get("channels") or []) >= 3]
+    assert with_ch and multi, "no broadcast/multi-channel match in schedule.json"
+    unnamed = sum(1 for m in with_ch for c in (m.get("channels") or []) if not (c.get("name") or "").strip())
+    if unnamed:
+        print("WARN live-feed channels without a revealed name (the app shows the fallback name):", unnamed)
+    print("PASS live all-leagues: %d days (%s..%s), %d leagues, %d with channels, %d multi-channel, %d without channels" % (
+        len(all_dates), all_dates[0], all_dates[-1], len(leagues), len(with_ch), len(multi), len(no_channels)))
     print("PASS live schedule: %d matches, all channels named, %d with finished results" % (len(matches), len(finished)))
 
 
