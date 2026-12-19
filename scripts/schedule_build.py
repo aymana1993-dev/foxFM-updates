@@ -963,6 +963,127 @@ _LEAGUE_AR_ID = {
     "1154": "الدوري الهولندي الدرجة الثالثة",
 }
 
+# ---------------------------------------------------------------- schedule league whitelist (19 Dec 2026)
+# The schedule keeps only the competitions Ayman follows (his request, 19 Dec 2026): the big five
+# European leagues and their main cups, the important continental/international competitions, and
+# the Arab leagues. Everything else from the Livescore feed is dropped before schedule.json is
+# written. Matching uses the Livescore competition id (leagueKey "c<id>") or the country plus the
+# English competition name (stage suffix ignored), so a competition keeps coming back without a
+# code change; women's/youth/reserve competitions are always dropped.
+_WL_IDS = {
+    "c65",    # England Premier League
+    "c75",    # Spain LaLiga
+    "c77",    # Italy Serie A
+    "c67",    # Germany Bundesliga
+    "c74",    # France Ligue 1
+    "c1114",  # England EFL Cup
+    "c139",   # Spain Copa del Rey
+    "c445",   # Italy Coppa Italia
+    "c426",   # France Coupe de France
+    "c39",    # UEFA Champions League
+    "c36",    # UEFA Europa League
+    "c62",    # UEFA Conference League
+    "c223",   # CAF Champions League
+    "c208",   # CAF Confederation Cup
+    "c403",   # Saudi Professional League
+    "c94",    # Egyptian Premier League
+    "c733",   # Algerian Ligue 1
+    "c358",   # Intercontinental Cup
+}
+_WL_PAIRS = {
+    # big five leagues
+    ("england", "premier league"), ("spain", "laliga"), ("italy", "serie a"),
+    ("germany", "bundesliga"), ("france", "ligue 1"),
+    # their main cups and super cups
+    ("england", "fa cup"), ("england", "efl cup"), ("england", "league cup"),
+    ("england", "community shield"),
+    ("spain", "copa del rey"), ("spain", "super cup"), ("spain", "supercopa"),
+    ("italy", "coppa italia"), ("italy", "super cup"),
+    ("germany", "dfb pokal"), ("germany", "super cup"),
+    ("france", "coupe de france"), ("france", "super cup"), ("france", "trophee des champions"),
+    # Arab leagues (top senior league of each country) and their main cups
+    ("saudi arabia", "saudi professional league"), ("saudi arabia", "saudi league"),
+    ("saudi arabia", "roshn saudi league"), ("saudi arabia", "super cup"), ("saudi arabia", "king's cup"),
+    ("united arab emirates", "pro league"), ("united arab emirates", "arabian gulf league"),
+    ("united arab emirates", "super cup"), ("united arab emirates", "president's cup"),
+    ("qatar", "stars league"), ("qatar", "qatar stars league"), ("qatar", "stars cup"),
+    ("qatar", "super cup"), ("qatar", "emir cup"), ("qatar", "amir cup"),
+    ("kuwait", "premier league"), ("kuwait", "zain premier league"), ("kuwait", "emir cup"),
+    ("kuwait", "crown prince cup"),
+    ("egypt", "premier league"), ("egypt", "super cup"), ("egypt", "cup"),
+    ("morocco", "botola pro"), ("morocco", "botola pro 1"), ("morocco", "botola"),
+    ("tunisia", "ligue i"), ("tunisia", "ligue 1"), ("tunisia", "cup"),
+    ("algeria", "ligue 1"), ("algeria", "ligue 1 mobilis"), ("algeria", "cup"),
+    ("iraq", "stars league"), ("iraq", "iraq stars league"), ("iraq", "premier league"),
+    ("jordan", "pro league"), ("jordan", "jordanian pro league"),
+    ("oman", "professional league"), ("oman", "omani league"), ("oman", "sultan cup"),
+    ("bahrain", "premier league"), ("bahrain", "king's cup"), ("bahrain", "kings cup"),
+    ("yemen", "yemeni league"), ("yemen", "premier league"),
+    ("syria", "premier league"), ("syria", "syrian league"),
+    ("lebanon", "premier league"), ("lebanon", "elite cup"),
+    ("libya", "premier league"), ("libya", "cup"),
+    ("sudan", "premier league"), ("palestine", "premier league"), ("palestine", "west bank league"),
+    ("mauritania", "super d1"), ("somalia", "premier league"), ("djibouti", "premier league"),
+    ("comoros", "premier league"),
+    # Arab / regional cups
+    ("world", "qatar uae super cup"), ("asia", "arab club championship"),
+    ("world", "arab cup"), ("world", "arab club champions cup"),
+    ("asia", "gulf club cup"), ("world", "gulf cup"), ("asia", "gulf cup"),
+    # Europe (also matched by competition name below)
+    ("europe", "uefa super cup"), ("europe", "nations league"), ("europe", "euro"),
+    ("europe", "european championship"), ("europe", "champions league"),
+    ("europe", "uefa champions league"), ("europe", "europa league"),
+    ("europe", "uefa europa league"), ("europe", "conference league"),
+    ("europe", "uefa conference league"),
+    # Africa / Asia / world
+    ("africa", "africa cup of nations"), ("africa", "afcon"),
+    ("world", "world cup"), ("world", "fifa club world cup"), ("world", "club world cup"),
+    ("south america", "copa america"), ("north america", "concacaf gold cup"),
+}
+# Competition names kept whatever the country column says (continental and international cups).
+_WL_NAME_CONTAINS = (
+    "champions league", "europa league", "conference league", "uefa super cup",
+    "nations league", "european championship", "world cup", "copa america",
+    "africa cup of nations", "afcon", "asian cup", "gulf cup", "arab cup",
+    "arab club", "arab championship", "club world cup", "intercontinental cup",
+    "concacaf gold cup", "gulf club",
+)
+_WL_EXCLUDE = ("women", "u17", "u18", "u19", "u20", "u21", "u23", "youth", "futsal", "beach", "reserves")
+_WL_STAGE_RE = re.compile(
+    r"^(.+?)\s*[:\-\u2013\u2014]\s*(?:group|grp\.?|final|semi|quarter|round of|play[\- ]?off|"
+    r"qualification|regular season|apertura|clausura|league phase|relegation|promotion|"
+    r"championship round|second phase|first phase|preliminary|1st round|2nd round)", re.I)
+
+
+def _wl_base(name):
+    """Competition name without its stage suffix ("Premier League: Group A" -> "premier league")."""
+    n = _k(name)
+    if not n:
+        return ""
+    m = _WL_STAGE_RE.match(n)
+    if m and m.group(1).strip():
+        return m.group(1).strip()
+    return n
+
+
+def league_kept(m):
+    """True when m's competition is on the schedule whitelist (big five, Arab leagues, important cups)."""
+    name_raw = m.get("leagueEn") or m.get("league") or ""
+    low = _k(name_raw)
+    if any(w in low for w in _WL_EXCLUDE):
+        return False
+    key = str(m.get("leagueKey") or "").strip().lower()
+    if key in _WL_IDS:
+        return True
+    country = _k(m.get("country") or "")
+    name = _wl_base(name_raw)
+    if (country, name) in _WL_PAIRS:
+        return True
+    if name and any(p in name for p in _WL_NAME_CONTAINS):
+        return True
+    return False
+
+
 _LETTER_AR = {"a": "أ", "b": "ب", "c": "ج", "d": "د", "e": "هـ", "f": "و", "g": "ز", "h": "ح"}
 _PHASE_AR = {
     "final": "النهائي", "semi-finals": "نصف النهائي", "semi-final": "نصف النهائي",
@@ -1482,6 +1603,14 @@ def main():
         print("live-feed matches without a Livescore row: %d (from cache: finished %d, live %d)" % (
             len(unmatched), ust["finished"], ust["live"]))
     all_matches = merged + unmatched
+    # 19 Dec 2026: keep only the whitelisted competitions (big five + Arab leagues + important cups).
+    kept = [m for m in all_matches if league_kept(m)]
+    dropped = len(all_matches) - len(kept)
+    dropped_leagues = sorted({(m.get("leagueEn") or m.get("league") or "") for m in all_matches if not league_kept(m)})
+    print("league whitelist: kept %d matches (%d leagues), dropped %d matches (%d leagues)" % (
+        len(kept), len({m.get("leagueKey") or m.get("leagueEn") or "" for m in kept}),
+        dropped, len(dropped_leagues)))
+    all_matches = kept
     root = to_json(all_matches)
     with open(OUTPUT_FILE, "w", encoding="utf-8") as f:
         json.dump(root, f, ensure_ascii=False, separators=(",", ":"))
@@ -1489,6 +1618,7 @@ def main():
     stats["bytes"] = os.path.getsize(OUTPUT_FILE)
     stats["liveFeedMatches"] = len(lf)
     stats["liveFeedOnly"] = len(unmatched)
+    stats["droppedByWhitelist"] = dropped
     try:
         with open(STATS_FILE, "w", encoding="utf-8") as f:
             json.dump(stats, f, ensure_ascii=False, separators=(",", ":"))
@@ -1764,6 +1894,33 @@ def run_tests():
     assert repair_mojibake("Englaand") == "Englaand"
     print("PASS test_mojibake_repair")
 
+    # Case 3i (19 Dec 2026): the schedule league whitelist (big five, Arab leagues, important cups)
+    assert league_kept({"leagueKey": "c65", "league": "Premier League", "country": "England"})
+    assert league_kept({"leagueKey": "c75", "league": "LaLiga", "country": "Spain"})
+    assert league_kept({"leagueKey": "c77", "league": "Serie A", "country": "Italy"})
+    assert league_kept({"leagueKey": "c67", "league": "Bundesliga", "country": "Germany"})
+    assert league_kept({"leagueKey": "c74", "league": "Ligue 1", "country": "France"})
+    assert not league_kept({"leagueKey": "c100", "league": "Ligue 2", "country": "France"})
+    assert not league_kept({"leagueKey": "c198", "league": "Serie C", "country": "Italy"})
+    assert league_kept({"leagueKey": "c94", "league": "Premier League", "country": "Egypt"})
+    assert league_kept({"leagueKey": "c403", "league": "Saudi Professional League", "country": "Saudi Arabia"})
+    assert league_kept({"leagueKey": "c733", "league": "Ligue 1", "country": "Algeria"})
+    assert league_kept({"leagueKey": "n:morocco|botola pro", "league": "Botola Pro", "country": "Morocco"})
+    assert league_kept({"leagueKey": "n:libya|premier league group a", "league": "Premier League: Group A", "country": "Libya"})
+    assert not league_kept({"leagueKey": "n:egypt|2 division a", "league": "2. Division A", "country": "Egypt"})
+    assert league_kept({"leagueKey": "lf:qatar|stars cup", "league": "Stars Cup", "country": "Qatar"})
+    assert league_kept({"leagueKey": "c39", "league": "UEFA Champions League", "country": "Europe"})
+    assert league_kept({"leagueKey": "c36", "league": "Europa League", "country": "Europe"})
+    assert league_kept({"leagueKey": "c62", "league": "Conference League", "country": "Conference League"})
+    assert league_kept({"leagueKey": "c223", "league": "CAF Champions League", "country": "Africa"})
+    assert league_kept({"leagueKey": "c426", "league": "Coupe de France", "country": "France"})
+    assert not league_kept({"leagueKey": "c104", "league": "Women's Champions League", "country": "UEFA Women's Champions League"})
+    assert not league_kept({"leagueKey": "n:england|premier league 2", "league": "Premier League 2", "country": "England"})
+    assert not league_kept({"leagueKey": "c70", "league": "Championship", "country": "England"})
+    out = {"leagueEn": "Premier League", "league": "الدوري الإنجليزي الممتاز", "country": "England"}
+    assert league_kept(out) and not league_kept({"leagueEn": "League 1", "league": "League 1", "country": "England"})
+    print("PASS test_league_whitelist: big five + Arab + continental kept, lower divisions/women dropped")
+
     # Case 4: the generated schedule.json has real names everywhere
     if not os.path.exists(OUTPUT_FILE):
         print("schedule.json not present; skipping live check")
@@ -1798,6 +1955,10 @@ def run_tests():
     assert all(m.get("leagueKey") for m in matches), "some matches have no leagueKey"
     leagues = sorted({m.get("leagueEn") for m in matches if m.get("leagueEn")})
     assert len(leagues) >= 10, len(leagues)
+    not_wl = sorted({m.get("leagueEn") for m in matches if not league_kept(m)})
+    assert not not_wl, "schedule.json has leagues outside the whitelist: %s" % (not_wl[:10],)
+    whitelisted_keys = {m.get("leagueKey") for m in matches}
+    assert len(whitelisted_keys) >= 10, len(whitelisted_keys)
     no_channels = [m for m in matches if not m.get("channels")]
     assert len(no_channels) >= 20, "expected many Livescore-only matches"
     seen_dup = {}
