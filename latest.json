@@ -1,8 +1,8 @@
 {
-  "versionCode": 61,
-  "versionName": "1.5.01",
-  "apk": "https://github.com/aymana1993-dev/foxFM-updates/releases/download/v1.5.01/FoxFM-1.5.01.apk",
-  "size": 2639315,
-  "sha256": "b98cb0334c6648b9043ed2bc654b66b16fcab77707bf9e2f66dfa0a8ce8c4f98",
-  "notes": "تحديث كبير منذ 1.40: واجهة جديدة، EPG عربي، جدول مباريات لكل الدوريات بـ11 يومًا مع النتائج وفلاتر البطولة، فصل تفاصيل المباراة عن القنوات الناقلة، أسماء قنوات حقيقية، وتحديث الكتالوج والجدول من GitHub."
+  "versionCode": 64,
+  "versionName": "1.5.04",
+  "apk": "https://github.com/aymana1993-dev/foxFM-updates/releases/download/v1.5.04/FoxFM-1.5.04.apk",
+  "size": 2894799,
+  "sha256": "7fde3aff2c525dbe91fe2de50dceeb6362f0273f3a101366148fadededd244b2",
+  "notes": "Fox FM 1.5.04: إصلاح الإقلاع، أيقونة مفتاح بدل عدّاد المستمعين في شاشتي فوكس وأنيس تفتح نافذة التوكن/جلب التوكن، إصلاح تشغيل HLS، الصوتيات المفضلة، تبويب AnisFM بـ54 صوتية، وتوكن فوكس وأنيس منفصلان."
 }
