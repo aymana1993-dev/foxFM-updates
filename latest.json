@@ -1,8 +1,8 @@
 {
-  "versionCode": 65,
-  "versionName": "1.5.05",
-  "apk": "https://github.com/aymana1993-dev/foxFM-updates/releases/download/v1.5.05/FoxFM-1.5.05.apk",
-  "size": 2892423,
-  "sha256": "6138e904fd4704938a8e658ec517c6aaebdfdddb3d7278030d2df09841c8ec02",
-  "notes": "Fox FM 1.5.05: الوضع الليلي/النهاري بالأوقات (نهاري 8ص–8م، ليلي 8م–8ص) بلونين مميزين، أيقونة تبويب أنيس عادية، أيقونات التواصل بلا أسماء، كلمة «ثانية» في التأخير (0–2.5)، البث المباشر بعد إعادة التشغيل، «إضافة الصوتيات» بخط كبير، قائمة MetaMango عربية بسيطة، وتبويب الروابط الجديد (M3U8/M3U/TXT/CFG/XML/JSON + معالج ALI)."
+  "versionCode": 66,
+  "versionName": "1.5.06",
+  "apk": "https://github.com/aymana1993-dev/foxFM-updates/releases/download/v1.5.06/FoxFM-1.5.06.apk",
+  "size": 2891795,
+  "sha256": "1a92fe5989d4d7d36586884ef4c634432b08191718f4ca9f875867053cfcfbe0",
+  "notes": "Fox FM 1.5.06: «Fox FM» بالإنجليزية فقط بلا «فوكس» بالعربية؛ حذف أيقونة المفتاح وزر النهار/الليل من أعلى تبويب الروابط؛ ترتيب Fox FM أولًا ثم أنيس دائماً؛ اسم تبويب أنيس «أنيس»/«Anis»."
 }
