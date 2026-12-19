@@ -1,8 +1,8 @@
 {
-  "versionCode": 71,
-  "versionName": "1.5.11",
-  "apk": "https://github.com/aymana1993-dev/foxFM-updates/releases/download/v1.5.11/FoxFM-1.5.11.apk",
-  "size": 2894323,
-  "sha256": "bbfa7663b5f301e3edf68b1ea489cf271445044a1ed384933e536d0286cc6d73",
-  "notes": "Fox FM 1.5.11: إصلاح تشغيل صوتيات Fox FM؛ رسائل التوكن المتقاطعة (أدخل توكن Fox FM/أنيس) ورسالة القبول؛ مفضلة إجبارية Fox FM 1–5 وAnis Max 1–5؛ التأخير حتى 60 ثانية؛ عنوان تبويب الروابط Fox FM فقط؛ دوائر زرقاء حول مشغل أنيس."
+  "versionCode": 72,
+  "versionName": "1.5.12",
+  "apk": "https://github.com/aymana1993-dev/foxFM-updates/releases/download/v1.5.12/FoxFM-1.5.12.apk",
+  "size": 2894903,
+  "sha256": "3343b0a5693afca94e6496cd8c1c183082dc344950125d7599380f131b80c155",
+  "notes": "Fox FM 1.5.12: شاشة أنيس بنفس تصميم صفحة Fox الرئيسية باللون الأزرق، وتوضيح أنيس في الوضع النهاري."
 }
