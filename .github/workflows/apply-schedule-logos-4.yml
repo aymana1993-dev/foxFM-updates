@@ -1,0 +1,120 @@
+name: Schedule order + league logos 4 (19 Dec 2026)
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-schedule-logos-4.yml'
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Patch schedule builder and download league logos
+        run: |
+          python3 - <<'PY'
+          import base64, json, os, re, urllib.request, zlib
+
+          w1 = open('.github/workflows/apply-schedule-logos-order.yml', encoding='utf-8').read()
+          m = re.search(r"b64decode\('([^']+)'\)", w1)
+          assert m, 'edits payload not found in workflow 1'
+          edits = json.loads(zlib.decompress(base64.b64decode(m.group(1))))
+          path = 'scripts/schedule_build.py'
+          src = open(path, encoding='utf-8').read()
+          if 'league_logo_keys' not in src:
+              lines = src.splitlines(keepends=True)
+              for i1, i2, new in sorted(edits, key=lambda e: -e[0]):
+                  lines[i1:i2] = new.splitlines(keepends=True)
+              out = ''.join(lines)
+              open(path, 'w', encoding='utf-8').write(out)
+              print('patched', path, 'from', len(src), 'to', len(out), 'chars')
+          else:
+              print(path, 'already patched')
+
+          os.makedirs('schedule-icons/leagues', exist_ok=True)
+          UA = 'Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36'
+          RAW = 'https://raw.githubusercontent.com/aymana1993-dev/foxFM-updates/main/schedule-icons/leagues/'
+          sofascore = {
+              'algeria': 841,
+              'tunisia': 984,
+              'oman': 965,
+              'kuwait': 1002,
+              'uae': 971,
+              'jordan': 929,
+              'libya': 16641,
+              'intercontinental': 23674,
+              'saudi_super_cup': 2119,
+          }
+          got = {}
+          for name, tid in sofascore.items():
+              url = 'https://img.sofascore.com/api/v1/unique-tournament/%d/image' % tid
+              try:
+                  req = urllib.request.Request(url)
+                  req.add_header('User-Agent', UA)
+                  with urllib.request.urlopen(req, timeout=20) as r:
+                      data = r.read()
+                      ctype = r.headers.get('Content-Type', '')
+                  if data[:8] == b'\x89PNG\r\n\x1a\n' or 'image' in ctype:
+                      open('schedule-icons/leagues/%s.png' % name, 'wb').write(data)
+                      got[name] = len(data)
+                      print('logo ok', name, tid, len(data), ctype)
+                  else:
+                      print('logo bad', name, tid, len(data), ctype)
+              except Exception as e:
+                  print('logo fail', name, tid, e)
+
+          seeds = {
+              'c208': 'https://live-feed.net/static/schedule-icons/football/competitions/Africa/Caf%20Confederations%20Cup/Caf%20Confederations%20Cup.png',
+              'c94': 'https://live-feed.net/static/schedule-icons/football/competitions/Egypt/Premier%20League/Premier%20League.png',
+              'n:morocco|botola pro': 'https://live-feed.net/static/schedule-icons/football/competitions/Morocco/Botola%20Pro/Botola%20Pro.png',
+          }
+          mapping = {
+              'c733': 'algeria',
+              'n:tunisia|ligue i': 'tunisia',
+              'n:oman|professional league': 'oman',
+              'n:kuwait|premier league': 'kuwait',
+              'n:united arab emirates|pro league': 'uae',
+              'n:jordan|pro league': 'jordan',
+              'n:libya|premier league': 'libya',
+              'c358': 'intercontinental',
+              'n:saudi arabia|super cup': 'saudi_super_cup',
+          }
+          for key, name in mapping.items():
+              if name in got:
+                  seeds[key] = RAW + name + '.png'
+          try:
+              cur = json.load(open('league_logos.json', encoding='utf-8'))
+              logos = dict(cur.get('logos') if isinstance(cur.get('logos'), dict) else cur)
+          except Exception:
+              logos = {}
+          for k, v in seeds.items():
+              logos[k] = v
+          data = json.dumps({'logos': {k: logos[k] for k in sorted(logos)}}, ensure_ascii=False, separators=(',', ':'), sort_keys=True)
+          open('league_logos.json', 'w', encoding='utf-8').write(data)
+          print('league_logos.json', len(logos), 'entries', sorted(got))
+          PY
+      - name: Rebuild schedule and run tests
+        run: |
+          set -e
+          python3 scripts/schedule_build.py
+          python3 scripts/schedule_build.py --sort-catalog
+          python3 scripts/schedule_build.py --test
+      - name: Commit schedule order and league logos
+        run: |
+          set -e
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add scripts/schedule_build.py league_logos.json schedule-icons schedule.json schedule_stats.json channel_names.json channel_logos.json results_cache.json
+          if git diff --cached --quiet; then
+            echo "no changes staged"
+          else
+            git commit -m "Schedule: strongest leagues first + league logo cache"
+          fi
+          for i in 1 2 3 4 5; do
+            echo "push attempt $i"
+            if git pull --rebase origin main && git push origin main; then
+              echo "pushed"
+              break
+            fi
+            sleep 6
+          done
