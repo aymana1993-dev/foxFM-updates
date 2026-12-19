@@ -108,6 +108,24 @@ def has_text(v):
     return bool(v) and any(ch.isalnum() for ch in v)
 
 
+_MOJIBAKE_MARKS = ("\u00d8", "\u00d9", "\u00c3", "\u00e2\u20ac")
+
+
+def repair_mojibake(s):
+    """Undo Arabic text that was UTF-8 decoded as Latin-1/cp1252 twice (\u00d8\u00a3\u00d9\u0084 -> \u0623\u0644)."""
+    t = s or ""
+    if not t or not any(m in t for m in _MOJIBAKE_MARKS):
+        return s
+    for enc in ("cp1252", "latin-1"):
+        try:
+            fixed = t.encode(enc).decode("utf-8")
+        except Exception:
+            continue
+        if fixed and fixed != t and any("\u0600" <= ch <= "\u06ff" for ch in fixed):
+            return fixed
+    return s
+
+
 def resolve_asset(v):
     if not v:
         return ""
@@ -222,13 +240,13 @@ def parse_fragment(page):
             "scope": attr(tag, "data-reveal-scope"),
             "date": attr(tag, "data-server-date"),
             "time": attr(tag, "data-server-time"),
-            "sport": sport, "country": country,
-            "league": league, "leagueAr": league_ar,
+            "sport": sport, "country": repair_mojibake(country),
+            "league": repair_mojibake(league), "leagueAr": repair_mojibake(league_ar),
             "leagueLogo": resolve_asset(attr(tag, "data-league-icon")),
             "leagueColorStart": theme_start, "leagueColorEnd": theme_end,
             "satellites": attr(tag, "data-sats"),
-            "home": teams[0][0], "homeAr": teams[0][1],
-            "away": teams[1][0], "awayAr": teams[1][1],
+            "home": teams[0][0], "homeAr": repair_mojibake(teams[0][1]),
+            "away": teams[1][0], "awayAr": repair_mojibake(teams[1][1]),
             "homeLogo": logos[0] if len(logos) > 0 else "",
             "awayLogo": logos[1] if len(logos) > 1 else "",
             "channels": parse_channels(full),
@@ -466,16 +484,20 @@ def open_session(http, challenge):
 def fetch_scope_names(http, scope, revision, challenge, log=None):
     payload = json.dumps({"mode": "details", "matches": [str(scope)], "revision": revision})
     last = 0
-    for attempt in range(2):
+    for attempt in range(4):
         rc, rb, _ = http.request(CHANNELS_API, "POST", payload, "application/json")
         last = rc
         if rc == 403:
             # The session can be rejected (403) while a fresh session or retry still works.
             open_session(http, challenge)
-            time.sleep(0.05)
+            time.sleep(0.35 + attempt * 0.35)
             continue
-        if rc in (409, 429, 500, 502, 503, 504):
-            time.sleep(0.05)
+        if rc == 409:
+            # Revision stale: give the site a moment to settle and retry with the same revision.
+            time.sleep(0.5)
+            continue
+        if rc in (429, 500, 502, 503, 504):
+            time.sleep(1.2 if rc == 429 else 0.4)
             continue
         if rc == 200 and rb:
             raw = rb.strip().lstrip("\ufeff")
@@ -510,6 +532,9 @@ def load(log=None):
         live = {}
         if challenge and revision:
             sc = open_session(http, challenge)
+            if not (200 <= sc < 300):
+                time.sleep(0.8)
+                sc = open_session(http, challenge)
             if log is not None:
                 log.append("guide attempt %d: challenge=%s revision=%s session=%s" % (attempt + 1, bool(challenge), revision[:8], sc))
             scopes = []
@@ -524,7 +549,7 @@ def load(log=None):
                 else:
                     failed.append(scope)
                 if i + 1 < len(scopes):
-                    time.sleep(0.1)
+                    time.sleep(0.15)
             merge_names(best, live)
             if log is not None:
                 log.append("scopes named: %d/%d (live tokens: %d)" % (len(scopes) - len(failed), len(scopes), len(live)))
@@ -593,7 +618,7 @@ def to_json(matches):
         if m.get("satellites"):
             rec["satellites"] = m["satellites"]
         chs = m.get("channels") or []
-        if chs and m.get("lf"):
+        if chs:
             rec["channels"] = [{"name": c["name"], "commentator": c["commentator"], "online": c["online"],
                                 "local": c["local"], "limited": c["limited"], "logo": c["logo"],
                                 "sat": c["sat"], "tunings": c["tunings"], "coverage": c["coverage"]}
@@ -870,6 +895,17 @@ _LEAGUE_AR = {
     "ukraine|premier league": "الدوري الأوكراني الممتاز",
     "russia|premier league": "الدوري الروسي الممتاز",
     "poland|ekstraklasa": "الدوري البولندي الممتاز",
+    "azerbaijan|premier league": "الدوري الأذربيجاني الممتاز",
+    "armenia|premier league": "الدوري الأرميني الممتاز",
+    "bosnia and herzegovina|premier league": "الدوري البوسني الممتاز",
+    "ghana|premier league": "الدوري الغاني الممتاز",
+    "jamaica|premier league": "الدوري الجامايكي الممتاز",
+    "kenya|premier league": "الدوري الكيني الممتاز",
+    "tanzania|premier league": "الدوري التنزاني الممتاز",
+    "poland|i liga": "الدوري البولندي الدرجة الأولى",
+    "netherlands|tweede divisie": "الدوري الهولندي الدرجة الثالثة",
+    "italy|super cup": "كأس السوبر الإيطالي",
+    "saudi arabia|super cup": "كأس السوبر السعودي",
     "czech republic|first league": "الدوري التشيكي",
     "denmark|superliga": "الدوري الدنماركي",
     "norway|eliteserien": "الدوري النرويجي",
@@ -923,6 +959,8 @@ _LEAGUE_AR_ID = {
     "283": "الدوري الإسرائيلي الدرجة الثانية", "198": "الدوري الإيطالي الدرجة الثالثة",
     "196": "الدوري البرتغالي الدرجة الثانية", "165": "الدوري التركي الدرجة الأولى", "130": "الدوري الويلزي الممتاز",
     "184": "دوري التحدي البلجيكي", "36": "الدوري الأوروبي", "39": "دوري أبطال أوروبا",
+    "1038": "الدوري الأذربيجاني الممتاز", "197": "الدوري البولندي الدرجة الأولى",
+    "1154": "الدوري الهولندي الدرجة الثالثة",
 }
 
 _LETTER_AR = {"a": "أ", "b": "ب", "c": "ج", "d": "د", "e": "هـ", "f": "و", "g": "ز", "h": "ح"}
@@ -1042,7 +1080,7 @@ def fetch_livescore_day(date_str, log=None):
             ar_events[str(ae.get("Eid") or "")] = ae
         comp_id = str(st.get("CompId") or "").strip()
         country = (st.get("Cnm") or st.get("CompD") or "").strip()
-        country_ar = (ast.get("Cnm") or "").strip()
+        country_ar = repair_mojibake((ast.get("Cnm") or "").strip())
         if not has_arabic(country_ar):
             country_ar = ""
         name_en = (st.get("CompN") or st.get("Snm") or "").strip()
@@ -1051,7 +1089,7 @@ def fetch_livescore_day(date_str, log=None):
         extra_stage = ""
         if not (st.get("CompN") or "").strip():
             base_name, extra_stage = split_stage_name(name_en)
-        name_ar_raw = (ast.get("CompN") or ast.get("Snm") or "").strip()
+        name_ar_raw = repair_mojibake((ast.get("CompN") or ast.get("Snm") or "").strip())
         lkey = ("c" + comp_id) if comp_id else ("n:" + norm_name(country) + "|" + norm_name(name_en))
         league_ar = league_ar_for(country, name_en, name_ar_raw, comp_id)
         badge = (st.get("badgeUrl") or "").strip()
@@ -1069,7 +1107,7 @@ def fetch_livescore_day(date_str, log=None):
                 rest = stage_en
             stage_ar = phase_ar(rest)
             if not stage_ar:
-                st_ar = (ast.get("Snm") or "").strip()
+                st_ar = repair_mojibake((ast.get("Snm") or "").strip())
                 if has_arabic(st_ar) and _k(st_ar) != _k(name_en):
                     stage_ar = st_ar
             if not stage_ar and _k(rest) in _PHASE_AR:
@@ -1088,8 +1126,10 @@ def fetch_livescore_day(date_str, log=None):
             away_en = (t2.get("Nm") or "").strip()
             if not home_en or not away_en:
                 continue
-            home_ar = (a1.get("Nm") or "").strip() if has_arabic(a1.get("Nm") or "") else ""
-            away_ar = (a2.get("Nm") or "").strip() if has_arabic(a2.get("Nm") or "") else ""
+            a1n = repair_mojibake(a1.get("Nm") or "")
+            a2n = repair_mojibake(a2.get("Nm") or "")
+            home_ar = a1n.strip() if has_arabic(a1n) else ""
+            away_ar = a2n.strip() if has_arabic(a2n) else ""
             eps = str(e.get("Eps") or "").strip()
             tr1, tr2 = to_int_score(e.get("Tr1")), to_int_score(e.get("Tr2"))
             stt = event_status({"eps": eps, "tr1": tr1, "tr2": tr2})
@@ -1133,6 +1173,27 @@ def schedule_days(now=None):
             for i in range(-SCHEDULE_DAYS_BACK, SCHEDULE_DAYS_FORWARD + 1)]
 
 
+_LF_LEAGUE_JOIN_MIN = 0.6
+
+
+def same_livescore_league(index, lm):
+    """The Livescore league row whose competition is the same as an unmatched live-feed row
+    (same country and matching name), so its fixtures join one league group instead of a
+    second 'lf:' group showing the same title."""
+    ck = norm_name(lm.get("country") or "")
+    name = lm.get("league") or ""
+    if not ck or not name:
+        return None
+    best, best_score = None, 0.0
+    for r in index.get(ck) or []:
+        sc = team_similarity(name, r.get("league") or "")
+        if sc > best_score:
+            best, best_score = r, sc
+    if best is not None and best_score >= _LF_LEAGUE_JOIN_MIN:
+        return best
+    return None
+
+
 def merge_livefeed(ls_matches, lf_matches):
     """Overlay live-feed's Arabic names / logos / broadcaster channels on the matching Livescore rows.
 
@@ -1141,8 +1202,12 @@ def merge_livefeed(ls_matches, lf_matches):
     satellites and channels[].
     """
     by_date = {}
+    league_index = {}
     for i, r in enumerate(ls_matches):
         by_date.setdefault(r.get("date") or "", []).append(i)
+        ck = norm_name(r.get("country") or "")
+        if ck and r.get("leagueKey"):
+            league_index.setdefault(ck, []).append(r)
     used = set()
     unmatched = []
     merged = 0
@@ -1167,7 +1232,25 @@ def merge_livefeed(ls_matches, lf_matches):
             if sc > best_score:
                 best_i, best_score = i, sc
         if best_i < 0:
-            lm["leagueKey"] = "lf:" + norm_name(lm.get("country") or "") + "|" + norm_name(lm.get("league") or "")
+            canon = same_livescore_league(league_index, lm)
+            if canon is not None:
+                lm["leagueKey"] = canon.get("leagueKey") or lm.get("leagueKey")
+                if canon.get("league"):
+                    lm["league"] = canon.get("league")
+                if canon.get("leagueAr"):
+                    lm["leagueAr"] = canon.get("leagueAr")
+                if canon.get("leagueLogo"):
+                    lm["leagueLogo"] = canon.get("leagueLogo")
+            else:
+                lm["leagueKey"] = "lf:" + norm_name(lm.get("country") or "") + "|" + norm_name(lm.get("league") or "")
+                if not has_arabic(lm.get("leagueAr") or ""):
+                    ar = league_ar_for(lm.get("country") or "", lm.get("league") or "", lm.get("leagueAr") or "")
+                    if ar:
+                        lm["leagueAr"] = ar
+            lm["lf"] = True
+            lm["riyadhDate"] = lm.get("date") or ""
+            lm["riyadhTime"] = lm.get("time") or ""
+            lm["timeRaw"] = bool(lm.get("timeRaw", False))
             unmatched.append(lm)
             continue
         used.add(best_i)
@@ -1570,6 +1653,15 @@ def run_tests():
     assert league_ar_for("Botswana", "Premier League", "Premier League") == "الدوري البوتسواني الممتاز"
     assert league_ar_for("Nowhere", "Some New Cup", "كأس جديد") == "كأس جديد"
     assert league_ar_for("Nowhere", "Unknown League", "Unknown League") == "Unknown League"
+    # 1.5.02: no two different competitions share one Arabic title (leagues_audit.txt collisions)
+    assert league_ar_for("Azerbaijan", "Premier League", "الدوري الإنجليزي الممتاز") == "الدوري الأذربيجاني الممتاز"
+    assert league_ar_for("Azerbaijan", "Premier League", "الدوري الإنجليزي الممتاز", "1038") == "الدوري الأذربيجاني الممتاز"
+    assert league_ar_for("Poland", "I Liga", "الدوري البولندي الممتاز", "197") != league_ar_for("Poland", "Ekstraklasa", "", "92")
+    assert league_ar_for("Netherlands", "Tweede Divisie", "", "1154") != league_ar_for("Netherlands", "Eerste Divisie", "", "107")
+    assert league_ar_for("Italy", "Super Cup", "Super Cup") == "كأس السوبر الإيطالي"
+    assert league_ar_for("Saudi Arabia", "Super Cup", "Super Cup") == "كأس السوبر السعودي"
+    for c in ("Armenia", "Bosnia and Herzegovina", "Ghana", "Jamaica", "Kenya", "Tanzania"):
+        assert has_arabic(league_ar_for(c, "Premier League", "")), c
     print("PASS test_league_names_ar")
     # Case 3c: stage labels ("Group B", "Semi-finals")
     assert phase_ar("Group B") == "المجموعة ب"
@@ -1623,6 +1715,54 @@ def run_tests():
     j2 = to_json([lsr2])["matches"][0]
     assert "channels" not in j2 and "satellites" not in j2 and j2["status"] == "scheduled"
     print("PASS test_merge_multichannel: 3 channels kept, league key c223, finished 1-1, livescore-only row has no channels key")
+
+    # Case 3f: a live-feed-only match (no Livescore row) keeps its channels and Riyadh fields
+    lfm_only = {"scope": "9", "date": "2026-12-18", "time": "18:00", "sport": "football", "country": "Qatar",
+                "league": "Stars Cup", "leagueAr": "كأس النجوم", "leagueLogo": "", "leagueColorStart": "",
+                "leagueColorEnd": "", "satellites": "26.0E", "home": "Al Bidda SC", "homeAr": "البدع إس سي",
+                "homeLogo": "", "away": "Al-Sailiya", "awayAr": "السيلية", "awayLogo": "",
+                "channels": [{"token": "tok1", "name": "Bein Sport 2", "commentator": "", "online": False,
+                              "local": False, "limited": False, "logo": "", "sat": "",
+                              "tunings": ["10810 H 27500"], "coverage": "10810 H 27500"}]}
+    merged2, unmatched2, nm2 = merge_livefeed([], [lfm_only])
+    assert nm2 == 0 and len(unmatched2) == 1 and not merged2, (nm2, unmatched2)
+    jf = to_json(unmatched2)["matches"][0]
+    assert jf["leagueKey"].startswith("lf:qatar|stars cup") and len(jf["channels"]) == 1
+    assert jf["channels"][0]["name"] == "Bein Sport 2" and jf.get("riyadhTime") == "18:00"
+    print("PASS test_livefeed_only_channels: unmatched live-feed row keeps its channels")
+
+    # Case 3g (1.5.02): an unmatched live-feed row of a competition Livescore already lists joins
+    # that league group (coupe de france, caf confederation cup) instead of a second 'lf:' group
+    ls_fr = {"eid": "3", "date": "2026-12-18", "time": "21:00", "sport": "football", "country": "France",
+             "countryAr": "فرنسا", "league": "Coupe de France", "leagueAr": "كأس فرنسا", "leagueKey": "c426",
+             "leagueLogo": "fr.png", "leagueColorStart": "", "leagueColorEnd": "", "stage": "", "stageAr": "",
+             "home": "Lille", "homeAr": "ليل", "homeLogo": "", "away": "Lens", "awayAr": "لانس", "awayLogo": "",
+             "satellites": "", "channels": [], "status": "scheduled", "source": "livescore"}
+    lf_fr = {"scope": "9", "date": "2026-12-18", "time": "23:00", "sport": "football", "country": "France",
+             "league": "Coupe De France", "leagueAr": "", "leagueLogo": "", "leagueColorStart": "",
+             "leagueColorEnd": "", "satellites": "", "home": "Saint-Pierre Milizac", "homeAr": "",
+             "homeLogo": "", "away": "PSG", "awayAr": "", "awayLogo": "",
+             "channels": [{"token": "t2", "name": "Bein Sport 3", "commentator": "", "online": False,
+                           "local": False, "limited": False, "logo": "", "sat": "", "tunings": [], "coverage": ""}]}
+    mg, um, nmm = merge_livefeed([ls_fr], [lf_fr])
+    assert nmm == 0 and len(um) == 1, (nmm, um)
+    jfr = to_json(um)["matches"][0]
+    assert jfr["leagueKey"] == "c426" and jfr["league"] == "كأس فرنسا", (jfr.get("leagueKey"), jfr.get("league"))
+    assert len(jfr["channels"]) == 1 and jfr.get("riyadhTime") == "23:00"
+    # an unmatched row with no Livescore equivalent keeps its own 'lf:' key and gets Arabic from the map
+    lf_sa = dict(lf_fr); lf_sa.update({"country": "Saudi Arabia", "league": "Super Cup", "leagueAr": "",
+                                       "home": "Al-Hilal", "away": "Al-Nassr", "channels": []})
+    mg2, um2, _ = merge_livefeed([ls_fr], [lf_sa])
+    jsa = to_json(um2)["matches"][0]
+    assert jsa["leagueKey"].startswith("lf:saudi arabia|super cup"), jsa["leagueKey"]
+    assert jsa["league"] == "كأس السوبر السعودي", jsa["league"]
+    print("PASS test_livefeed_only_league_join: c426 shared, lf: key gets Arabic from the map")
+
+    # Case 3h (1.5.02): Arabic text decoded twice as Latin-1 is repaired before it reaches schedule.json
+    assert repair_mojibake("ألمانيا") == "ألمانيا"
+    assert repair_mojibake("Ø£Ù„Ù…Ø§Ù†ÙŠØ§") == "ألمانيا"
+    assert repair_mojibake("Englaand") == "Englaand"
+    print("PASS test_mojibake_repair")
 
     # Case 4: the generated schedule.json has real names everywhere
     if not os.path.exists(OUTPUT_FILE):
