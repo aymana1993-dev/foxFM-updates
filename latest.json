@@ -1,8 +1,8 @@
 {
-  "versionCode": 68,
-  "versionName": "1.5.08",
-  "apk": "https://github.com/aymana1993-dev/foxFM-updates/releases/download/v1.5.08/FoxFM-1.5.08.apk",
-  "size": 2892587,
-  "sha256": "e7a1d0144d266abb6a09cdb886667453f3660f97eddf14d7d1988bad5ee3dfc7",
-  "notes": "Fox FM 1.5.08: في MetaMango إضافة الصوتيات من ملف M3U أو «إضافة الملف» بنفس خيارات تبويب الروابط (Fox FM / أنيس / الاثنان معًا، وجميع المعالجات / معالج ALI)، ورسالة شاشة MetaMango الرئيسية: «مرحبا بعودتك سجل دخولك إلى حسابك واختر جهازك»."
+  "versionCode": 69,
+  "versionName": "1.5.09",
+  "apk": "https://github.com/aymana1993-dev/foxFM-updates/releases/download/v1.5.09/FoxFM-1.5.09.apk",
+  "size": 2892803,
+  "sha256": "eab37a4c636c62f53451ebdb8ff29b19f755a878b0863e9439ba255e0637ee54",
+  "notes": "Fox FM 1.5.09: الوضع ليلي/نهاري يدوي، شاشة أنيس مدمجة بتصميم ليلي ونهاري، نصوص «محتوى الملف» الجديدة، الإعدادات بلا شعار ولا شرح (الإصدار فقط)، User-Agent FoxFM/1.5.09، ورسائل التوكن: «تم قبول التوكن» / «التوكن غير صحيح»."
 }
