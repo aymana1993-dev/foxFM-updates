@@ -1,8 +1,8 @@
 {
-  "versionCode": 74,
-  "versionName": "1.5.14",
-  "apk": "https://github.com/aymana1993-dev/foxFM-updates/releases/download/v1.5.14/FoxFM-1.5.14.apk",
-  "size": 2895307,
-  "sha256": "18811b662aa20c18977a324a944e7589c47116ed40347b21d4d2a8a8f8c444b7",
-  "notes": "Fox FM 1.5.14: المشغّل يدعم HLS و MPEG-TS/AAC معًا، وكتابة العلامة صارت FoX في كل النصوص."
+  "versionCode": 75,
+  "versionName": "1.5.15",
+  "apk": "https://github.com/aymana1993-dev/foxFM-updates/releases/download/v1.5.15/FoxFM-1.5.15.apk",
+  "size": 2894667,
+  "sha256": "d1bea35530c664cc39aed6c8461f11be1a44f3759fce88074d96c4096013ca27",
+  "notes": "Fox FM 1.5.15: قائمة أنيس بتصميم قائمة FoX بالأزرق، شريط صوت أنيس أزرق، والمفضلة الإجبارية FoX FM 1–6 وAnis Max 1–6 مرتبة من اليسار 1 حتى 6."
 }
