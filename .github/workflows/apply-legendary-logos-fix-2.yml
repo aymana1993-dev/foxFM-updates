@@ -1,0 +1,131 @@
+name: Legendary league logos fix 2 (19 Dec 2026)
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-legendary-logos-fix-2.yml'
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Repair the schedule builder
+        run: |
+          python3 - <<'PY'
+          import base64, py_compile
+
+          NEW_FUNC = base64.b64decode('ZGVmIGFwcGx5X2xlYWd1ZV9sb2dvcyhtYXRjaGVzLCBsb2dvcyk6CiAgICAiIiJGaWxsIGxlYWd1ZUxvZ28gb24gZXZlcnkgbWF0Y2ggd2hvc2UgY29tcGV0aXRpb24gaGFzIGEgY2FjaGVkIGljb24gKGFsbCBkYXlzKS4KCiAgICBBIGN1cmF0ZWQgbG9nbyAob25lIFBhbGx5IGhvc3RzIHVuZGVyIHNjaGVkdWxlLWljb25zL2xlYWd1ZXMvKSByZXBsYWNlcyBhIGxvZ28KICAgIHRoYXQgY2FtZSBmcm9tIHRoZSBmZWVkLCBzbyB0aGUgYmlnIGNvbXBldGl0aW9ucyBhbHdheXMgc2hvdyB0aGUgc2FtZSBjcmlzcCBpY29uLgogICAgIiIiCiAgICBmaWxsZWQgPSAwCiAgICBmb3IgbSBpbiBtYXRjaGVzOgogICAgICAgIGN1ciA9IHN0cihtLmdldCgibGVhZ3VlTG9nbyIpIG9yICIiKS5zdHJpcCgpCiAgICAgICAgZmlyc3QgPSBOb25lCiAgICAgICAgY3VyYXRlZCA9IE5vbmUKICAgICAgICBmb3IgayBpbiBsZWFndWVfbG9nb19rZXlzKG0pOgogICAgICAgICAgICB1ID0gbG9nb3MuZ2V0KGspCiAgICAgICAgICAgIGlmIG5vdCB1OgogICAgICAgICAgICAgICAgY29udGludWUKICAgICAgICAgICAgaWYgQ1VSQVRFRF9MT0dPX01BUksgaW4gdToKICAgICAgICAgICAgICAgIGN1cmF0ZWQgPSB1CiAgICAgICAgICAgICAgICBicmVhawogICAgICAgICAgICBpZiBmaXJzdCBpcyBOb25lOgogICAgICAgICAgICAgICAgZmlyc3QgPSB1CiAgICAgICAgaWYgY3VyYXRlZDoKICAgICAgICAgICAgaWYgY3VyYXRlZCAhPSBjdXI6CiAgICAgICAgICAgICAgICBtWyJsZWFndWVMb2dvIl0gPSBjdXJhdGVkCiAgICAgICAgICAgICAgICBmaWxsZWQgKz0gMQogICAgICAgIGVsaWYgZmlyc3QgYW5kIG5vdCBjdXI6CiAgICAgICAgICAgIG1bImxlYWd1ZUxvZ28iXSA9IGZpcnN0CiAgICAgICAgICAgIGZpbGxlZCArPSAxCiAgICByZXR1cm4gZmlsbGVkCg==').decode('utf-8')
+          CONSTS = base64.b64decode('Cl9MRVRURVJfQVIgPSB7ImEiOiAi2KMiLCAiYiI6ICLYqCIsICJjIjogItisIiwgImQiOiAi2K8iLCAiZSI6ICLZh9mAIiwgImYiOiAi2YgiLCAiZyI6ICLYsiIsICJoIjogItitIn0KX1BIQVNFX0FSID0gewogICAgImZpbmFsIjogItin2YTZhtmH2KfYptmKIiwgInNlbWktZmluYWxzIjogItmG2LXZgSDYp9mE2YbZh9in2KbZiiIsICJzZW1pLWZpbmFsIjogItmG2LXZgSDYp9mE2YbZh9in2KbZiiIsCiAgICAic2VtaS1maW5hbHMiOiAi2YbYtdmBINin2YTZhtmH2KfYptmKIiwgInF1YXJ0ZXItZmluYWxzIjogItix2KjYuSDYp9mE2YbZh9in2KbZiiIsICJxdWFydGVyLWZpbmFsIjogItix2KjYuSDYp9mE2YbZh9in2KbZiiIsCiAgICAicm91bmQgb2YgMTYiOiAi2K/ZiNixINin2YTZgDE2IiwgInJvdW5kIG9mIDMyIjogItiv2YjYsSDYp9mE2YAzMiIsICJwbGF5LW9mZiI6ICLYp9mE2YXZhNit2YIiLAogICAgInBsYXktb2ZmcyI6ICLYp9mE2YXZhNit2YIiLCAicGxheW9mZiI6ICLYp9mE2YXZhNit2YIiLCAicGxheW9mZnMiOiAi2KfZhNmF2YTYrdmCIiwgInJlZ3VsYXIgc2Vhc29uIjogItin2YTYr9mI2LEg2KfZhNmF2YbYqti42YUiLAogICAgInF1YWxpZmljYXRpb24iOiAi2KfZhNiq2LXZgdmK2KfYqiIsICJxdWFsaWZpY2F0aW9uIHJvdW5kIjogItin2YTYqti12YHZitin2KoiLCAiYXBlcnR1cmEiOiAi2KfZhNij2YjYqNix2YfYpyIsCiAgICAiY2xhdXN1cmEiOiAi2KfZhNmD2YTZiNiz2YjYsdinIiwgImxlYWd1ZSBwaGFzZSI6ICLYp9mE2K/ZiNixINin2YTYsdim2YrYs9mKIiwgImdyb3VwIHN0YWdlIjogItiv2YjYsSDYp9mE2YXYrNmF2YjYudin2KoiLAp9CgoK').decode('utf-8')
+          path = 'scripts/schedule_build.py'
+          src = open(path, encoding='utf-8').read()
+
+          if 'CURATED_LOGO_MARK' not in src:
+              anchor = 'LEAGUE_LOGOS_FILE = "league_logos.json"'
+              assert anchor in src, 'anchor missing'
+              src = src.replace(anchor, anchor + '\nCURATED_LOGO_MARK = "/schedule-icons/leagues/"', 1)
+              i = src.index('def apply_league_logos(')
+              j = src.index('\n_LETTER_AR = {', i)
+              src = src[:i] + NEW_FUNC + src[j:].lstrip('\n')
+              print('function replaced')
+          else:
+              print('function already current')
+
+          if '_LETTER_AR = {' not in src:
+              k = src.index('def _k(')
+              src = src[:k] + CONSTS.lstrip('\n') + src[k:]
+              print('arabic helpers restored')
+          else:
+              print('arabic helpers present')
+
+          open(path, 'w', encoding='utf-8').write(src)
+          py_compile.compile(path, doraise=True)
+          print('script ok', len(src), 'chars')
+          PY
+      - name: Download the logo files
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+
+          UA = 'Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36'
+          LOGOS = [
+              ('premier_league', 17, ['c65', 'n:england|premier league']),
+              ('laliga', 8, ['c75', 'n:spain|laliga']),
+              ('serie_a', 23, ['c77', 'n:italy|serie a']),
+              ('bundesliga', 35, ['c67', 'n:germany|bundesliga']),
+              ('ligue1_france', 34, ['c74', 'n:france|ligue 1']),
+              ('champions_league', 7, ['c39', 'n:europe|uefa champions league']),
+              ('europa_league', 679, ['c36', 'n:europe|europa league']),
+              ('conference_league', 17015, ['c62', 'n:conference league|conference league']),
+              ('fa_cup', 19, ['n:england|fa cup']),
+              ('efl_cup', 21, ['c1114', 'n:england|efl cup']),
+              ('copa_del_rey', 329, ['c139', 'n:spain|copa del rey']),
+              ('coppa_italia', 328, ['c445', 'n:italy|coppa italia']),
+              ('coupe_de_france', 335, ['c426', 'n:france|coupe de france']),
+              ('saudi_pro_league', 955, ['c403', 'n:saudi arabia|saudi professional league']),
+          ]
+          os.makedirs('schedule-icons/leagues', exist_ok=True)
+          got = {}
+          for slug, tid, keys in LOGOS:
+              url = 'https://img.sofascore.com/api/v1/unique-tournament/%d/image' % tid
+              try:
+                  req = urllib.request.Request(url)
+                  req.add_header('User-Agent', UA)
+                  with urllib.request.urlopen(req, timeout=25) as r:
+                      data = r.read()
+                      ctype = r.headers.get('Content-Type', '')
+                  if data[:8] == b'\x89PNG\r\n\x1a\n' and len(data) > 2000:
+                      open('schedule-icons/leagues/%s.png' % slug, 'wb').write(data)
+                      got[slug] = keys
+                      print('ok', slug, tid, len(data))
+                  else:
+                      print('bad', slug, tid, len(data), ctype)
+              except Exception as e:
+                  print('fail', slug, tid, e)
+          open('tmp_got_logos.json', 'w').write(json.dumps(got))
+          PY
+      - name: Merge logos into the library
+        run: |
+          python3 - <<'PY'
+          import json
+          RAW = 'https://raw.githubusercontent.com/aymana1993-dev/foxFM-updates/main/schedule-icons/leagues/'
+          got = json.load(open('tmp_got_logos.json'))
+          try:
+              cur = json.load(open('league_logos.json', encoding='utf-8'))
+              logos = dict(cur.get('logos') if isinstance(cur.get('logos'), dict) else cur)
+          except Exception:
+              logos = {}
+          before = len(logos)
+          for slug, keys in got.items():
+              for k in keys:
+                  logos[k] = RAW + slug + '.png'
+          data = json.dumps({'logos': {k: logos[k] for k in sorted(logos)}}, ensure_ascii=False, separators=(',', ':'), sort_keys=True)
+          open('league_logos.json', 'w', encoding='utf-8').write(data)
+          print('league_logos.json', before, '->', len(logos), 'entries; curated', len(got))
+          PY
+      - name: Rebuild schedule and run checks
+        run: |
+          set -e
+          python3 scripts/schedule_build.py
+          python3 scripts/schedule_build.py --sort-catalog
+          python3 scripts/schedule_build.py --test
+      - name: Commit
+        run: |
+          set -e
+          BRANCH="$(git rev-parse --abbrev-ref HEAD)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add scripts/schedule_build.py league_logos.json schedule-icons schedule.json schedule_stats.json channel_names.json channel_logos.json results_cache.json
+          if git diff --cached --quiet; then
+            echo "no changes staged"
+          else
+            git commit -m "Schedule: legendary league logos from a second source"
+          fi
+          for i in 1 2 3 4 5; do
+            echo "push attempt $i"
+            if git pull --rebase origin "$BRANCH" && git push origin "HEAD:$BRANCH"; then
+              echo pushed
+              break
+            fi
+            sleep 6
+          done
