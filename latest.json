@@ -1,8 +1,8 @@
 {
-  "versionCode": 50,
-  "versionName": "1.40",
-  "apk": "https://github.com/aymana1993-dev/foxFM-updates/releases/download/v1.40/FoxFM-1.40.apk",
-  "size": 2548423,
-  "sha256": "fe841896b65152737343780deee9cf63f9918f56616754df6f742c7fc47e3358",
-  "notes": "إصلاح خروج إذاعات HLS مثل العربية FM وTRT Arabi، أيقونة الإعدادات شفافة، وتكبير أيقونات التبويبات وخطها."
+  "versionCode": 61,
+  "versionName": "1.5.01",
+  "apk": "https://github.com/aymana1993-dev/foxFM-updates/releases/download/v1.5.01/FoxFM-1.5.01.apk",
+  "size": 2639315,
+  "sha256": "b98cb0334c6648b9043ed2bc654b66b16fcab77707bf9e2f66dfa0a8ce8c4f98",
+  "notes": "تحديث كبير منذ 1.40: واجهة جديدة، EPG عربي، جدول مباريات لكل الدوريات بـ11 يومًا مع النتائج وفلاتر البطولة، فصل تفاصيل المباراة عن القنوات الناقلة، أسماء قنوات حقيقية، وتحديث الكتالوج والجدول من GitHub."
 }
