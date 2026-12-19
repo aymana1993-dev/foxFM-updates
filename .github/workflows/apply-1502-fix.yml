@@ -1,0 +1,60 @@
+name: Apply FoxFM 1.5.02 schedule fix
+
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-1502-fix.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the 1.5.02 script and channel maps from the epg-1.47 release
+        run: |
+          set -e
+          BASE="https://github.com/aymana1993-dev/foxFM-updates/releases/download/epg-1.47"
+          get() {
+            for i in $(seq 1 30); do
+              if curl -fsSL "$1" -o "$2"; then return 0; fi
+              sleep 10
+            done
+            echo "missing asset $1"
+            return 1
+          }
+          get "$BASE/schedule_build-1.5.02.py" scripts/schedule_build.py
+          get "$BASE/channel_names-1.5.02.json" channel_names.json
+          get "$BASE/channel_logos-1.5.02.json" channel_logos.json
+          python3 -m py_compile scripts/schedule_build.py
+          python3 - <<'PY'
+          import json
+          n = json.load(open('channel_names.json', encoding='utf-8'))
+          l = json.load(open('channel_logos.json', encoding='utf-8'))
+          print('channel names', len(n), 'channel logos', len(l.get('logos', l)))
+          assert len(n) >= 266, 'channel_names.json is not the 1.5.02 map'
+          PY
+      - name: Build schedule.json for every league and 11 days
+        run: python3 scripts/schedule_build.py
+      - name: Sort catalog.json stations
+        run: python3 scripts/schedule_build.py --sort-catalog
+      - name: Test schedule data
+        run: python3 scripts/schedule_build.py --test
+      - name: Show stats
+        run: cat schedule_stats.json
+      - name: Commit the fixed script and data
+        run: |
+          set -e
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add scripts/schedule_build.py channel_names.json channel_logos.json schedule.json schedule_stats.json catalog.json results_cache.json
+          if git diff --cached --quiet; then
+            echo "nothing changed"
+          else
+            git commit -m "FoxFM 1.5.02 data fix: real channel names (266 tokens), live-feed rows keep channels, league title collisions, mojibake repair"
+            git pull --rebase
+            git push
+          fi
