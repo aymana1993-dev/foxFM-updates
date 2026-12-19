@@ -27,20 +27,21 @@ jobs:
           fi
       - name: Build epg.json from the official beIN EPG endpoint
         run: python3 scripts/epg_build.py
-      - name: Build schedule.json from live-feed.net (channel names + fallback map)
+      - name: Build schedule.json — every league, 5 days back + today + 5 days forward (Livescore + live-feed channels)
         run: python3 scripts/schedule_build.py
       - name: Sort catalog.json stations alphabetically by section
         run: python3 scripts/schedule_build.py --sort-catalog
-      - name: Check schedule channel names (Bayern-Bremen, Pyramids-Al-Hilal)
+      - name: Check schedule data (all-league window, channels, results)
         run: python3 scripts/schedule_build.py --test
       - name: Commit data files when they changed
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add epg.json schedule.json catalog.json channel_names.json results_cache.json scripts/epg_build.py
+          git add epg.json schedule.json schedule_stats.json catalog.json channel_names.json channel_logos.json results_cache.json scripts/epg_build.py
           if git diff --cached --quiet; then
             echo "data unchanged"
           else
             git commit -m "Update Fox FM data ($(date -u +%F))"
+            git pull --rebase
             git push
           fi
