@@ -1,8 +1,8 @@
 {
-  "versionCode": 75,
-  "versionName": "1.5.15",
-  "apk": "https://github.com/aymana1993-dev/foxFM-updates/releases/download/v1.5.15/FoxFM-1.5.15.apk",
-  "size": 2894667,
-  "sha256": "d1bea35530c664cc39aed6c8461f11be1a44f3759fce88074d96c4096013ca27",
-  "notes": "Fox FM 1.5.15: قائمة أنيس بتصميم قائمة FoX بالأزرق، شريط صوت أنيس أزرق، والمفضلة الإجبارية FoX FM 1–6 وAnis Max 1–6 مرتبة من اليسار 1 حتى 6."
+  "versionCode": 76,
+  "versionName": "1.5.16",
+  "apk": "https://github.com/aymana1993-dev/foxFM-updates/releases/download/v1.5.16/FoxFM-1.5.16.apk",
+  "size": 2894931,
+  "sha256": "22cc1f71ec75b39749738861149f199b1947f78acd687d23d1039ef191695d7a",
+  "notes": "Fox FM 1.5.16: مسار ثالث لتشغيل صوتيات FoX FM (الرابط المباشر MPEG-TS/AAC بوكيل FoX FM) بعد فشل HLS/Progressive، مع قائمة أنيس بتصميم FoX بالأزرق والمفضلة 1–6."
 }
