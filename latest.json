@@ -1,8 +1,8 @@
 {
-  "versionCode": 72,
-  "versionName": "1.5.12",
-  "apk": "https://github.com/aymana1993-dev/foxFM-updates/releases/download/v1.5.12/FoxFM-1.5.12.apk",
-  "size": 2894903,
-  "sha256": "3343b0a5693afca94e6496cd8c1c183082dc344950125d7599380f131b80c155",
-  "notes": "Fox FM 1.5.12: شاشة أنيس بنفس تصميم صفحة Fox الرئيسية باللون الأزرق، وتوضيح أنيس في الوضع النهاري."
+  "versionCode": 73,
+  "versionName": "1.5.13",
+  "apk": "https://github.com/aymana1993-dev/foxFM-updates/releases/download/v1.5.13/FoxFM-1.5.13.apk",
+  "size": 2895023,
+  "sha256": "9185a8ca94cd564a24a905a8033dd684b48c9f315439850f70b2d5979bd5eafb",
+  "notes": "Fox FM 1.5.13: الجدول يعرض المباريات بترتيب schedule.json (الأقوى أولاً من البيانات) بدل الترتيب بالوقت؛ مفضلة فوكس الإجبارية Fox FM 1–4؛ شارة ترحيب أكبر وأفخم لكل علامة."
 }
