@@ -35,6 +35,7 @@ UA = ("Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like G
 RIYADH = timezone(timedelta(hours=3))
 NAMES_FILE = "channel_names.json"
 LOGOS_FILE = "channel_logos.json"
+LEAGUE_LOGOS_FILE = "league_logos.json"
 OUTPUT_FILE = "schedule.json"
 LIVESCORE_API = "https://prod-public-api.livescore.com/v1/api/app/date/soccer/%s/3?locale=en"
 RESULTS_CACHE_FILE = "results_cache.json"
@@ -573,7 +574,9 @@ def to_json(matches):
     satellites) are kept for the matches that came from live-feed, and livescore-only rows carry
     no channels key at all so the file stays small.
     """
-    matches.sort(key=lambda m: (m.get("date") or "", m.get("time") or "",
+    # 19 Dec 2026: "رتب الدوريات من الأقوى أولاً ثم الأضعف" — within each day the strongest
+    # competition comes first, then by kick-off time.
+    matches.sort(key=lambda m: (m.get("date") or "", league_order_key(m), m.get("time") or "",
                                 m.get("leagueKey") or "", m.get("league") or "", m.get("home") or ""))
     out = []
     for m in matches:
@@ -634,7 +637,7 @@ def to_json(matches):
 
 # ---------------------------------------------------------------- match results (1.50)
 STOP_TOKENS = {"fc","cf","sc","ac","ca","cd","cs","club","the","de","of","al","el","as","ss","us","sv","tsv","vfl","vfb","bk","if","fk","sk","nk","hnk","krc","rsc","afc"}
-TOKEN_ALIASES = {"utd":["united"],"est":["esperance"],"st":["saint"],"ste":["saint"]}
+TOKEN_ALIASES = {"utd":["united"],"est":["esperance"],"st":["saint"],"ste":["saint"],"psg":["paris"]}
 LIVESCORE_FINISHED = {"ft","aet","ap","awd","wo","after et","after pen","after penalties"}
 LIVESCORE_POSTPONED = {"postponed","pst","cancelled","canceled","abandoned","susp","suspended","int","interrupted"}
 
@@ -1082,6 +1085,140 @@ def league_kept(m):
     if name and any(p in name for p in _WL_NAME_CONTAINS):
         return True
     return False
+
+
+# ---------------------------------------------------------------- league strength order (19 Dec 2026)
+# Ayman: "رتب الدوريات من الأقوى أولاً ثم الأضعف" — in schedule.json every day lists the strongest
+# competition first. (leagueKey, country, name substring); lower index = stronger.
+_LEAGUE_ORDER = [
+    ("c39", "", ""),      # UEFA Champions League
+    ("c65", "", ""),      # England Premier League
+    ("c75", "", ""),      # Spain LaLiga
+    ("c77", "", ""),      # Italy Serie A
+    ("c67", "", ""),      # Germany Bundesliga
+    ("c74", "", ""),      # France Ligue 1
+    ("c358", "", ""),     # FIFA Intercontinental Cup
+    ("c36", "", ""),      # UEFA Europa League
+    ("c62", "", ""),      # UEFA Conference League
+    ("c403", "", ""),     # Saudi Professional League
+    ("c1114", "", ""),    # England EFL Cup
+    ("c139", "", ""),     # Spain Copa del Rey
+    ("c445", "", ""),     # Italy Coppa Italia
+    ("c426", "", ""),     # France Coupe de France
+    ("c223", "", ""),     # CAF Champions League
+    ("c208", "", ""),     # CAF Confederation Cup
+    ("", "saudi arabia", "super cup"),
+    ("c94", "", ""),      # Egypt Premier League
+    ("", "morocco", "botola"),
+    ("c733", "", ""),     # Algeria Ligue 1
+    ("", "tunisia", "ligue"),
+    ("", "qatar", "stars cup"),
+    ("", "world", "qatar uae super cup"),
+    ("", "united arab emirates", "pro league"),
+    ("", "iraq", "stars league"),
+    ("", "kuwait", "premier league"),
+    ("", "jordan", "pro league"),
+    ("", "oman", "professional league"),
+    ("", "bahrain", "cup"),
+    ("", "libya", "premier league"),
+]
+
+
+def league_order_key(m):
+    """Strength rank of a match's competition (0 = strongest); unknown competitions go last."""
+    key = str(m.get("leagueKey") or "").strip().lower()
+    name = _wl_base(m.get("leagueEn") or m.get("league") or "")
+    country = _k(m.get("country") or "")
+    for i, (k, c, n) in enumerate(_LEAGUE_ORDER):
+        if k and key == k:
+            return i
+        if not k and (not c or c == country) and n and n in name:
+            return i
+    return len(_LEAGUE_ORDER) + 1
+
+
+# ---------------------------------------------------------------- league logo cache (19 Dec 2026)
+def clean_logo_url(v):
+    v = str(v or "").strip()
+    if not v:
+        return ""
+    u = resolve_asset(v)
+    if u:
+        return u
+    if v.startswith("//"):
+        v = "https:" + v
+    return v if (v.startswith("https://") or v.startswith("http://")) else ""
+
+
+def league_logo_keys(m):
+    keys = []
+    lk = str(m.get("leagueKey") or "").strip().lower()
+    if lk and not lk.startswith("lf:"):
+        keys.append(lk)
+    name = _wl_base(m.get("leagueEn") or m.get("league") or "")
+    country = _k(m.get("country") or "")
+    if name:
+        keys.append("n:" + (country + "|" if country else "") + name)
+    return keys
+
+
+def load_league_logo_map(path=LEAGUE_LOGOS_FILE):
+    try:
+        raw = json.load(open(path, encoding="utf-8"))
+    except Exception:
+        return {}
+    src = raw.get("logos") if isinstance(raw, dict) and isinstance(raw.get("logos"), dict) else raw
+    out = {}
+    if not isinstance(src, dict):
+        return out
+    for k, v in src.items():
+        url = clean_logo_url(v if isinstance(v, str) else "")
+        if k and url:
+            out[str(k).strip().lower()] = url
+    return out
+
+
+def save_league_logo_map(logos, path=LEAGUE_LOGOS_FILE):
+    clean = {str(k).strip().lower(): str(v or "").strip() for k, v in (logos or {}).items()
+             if str(k).strip() and str(v or "").strip()}
+    data = json.dumps({"logos": {k: clean[k] for k in sorted(clean)}}, ensure_ascii=False,
+                      separators=(",", ":"), sort_keys=True)
+    old = None
+    try:
+        old = open(path, encoding="utf-8").read()
+    except Exception:
+        pass
+    if old != data:
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(data)
+        return True
+    return False
+
+
+def collect_league_logos(matches, logos):
+    for m in matches:
+        url = clean_logo_url(m.get("leagueLogo") or "")
+        if not url:
+            continue
+        for k in league_logo_keys(m):
+            if k not in logos or not logos.get(k):
+                logos[k] = url
+    return logos
+
+
+def apply_league_logos(matches, logos):
+    """Fill leagueLogo on every match whose competition has a cached icon (all days)."""
+    filled = 0
+    for m in matches:
+        if str(m.get("leagueLogo") or "").strip():
+            continue
+        for k in league_logo_keys(m):
+            u = logos.get(k)
+            if u:
+                m["leagueLogo"] = u
+                filled += 1
+                break
+    return filled
 
 
 _LETTER_AR = {"a": "أ", "b": "ب", "c": "ج", "d": "د", "e": "هـ", "f": "و", "g": "ز", "h": "ح"}
@@ -1566,6 +1703,8 @@ def main():
         print("channel logos: %d/%d (logo map %d -> %d%s)" % (
             with_logo, total_ch, before_logos, len(logos), ""))
     saved_logos = save_logo_map(logos)
+    league_logos = load_league_logo_map()
+    before_league_logos = len(league_logos)
 
     # 1.5.01: every competition of every day in the window (-5 .. +5 days) from Livescore.
     days = schedule_days()
@@ -1611,6 +1750,14 @@ def main():
         len(kept), len({m.get("leagueKey") or m.get("leagueEn") or "" for m in kept}),
         dropped, len(dropped_leagues)))
     all_matches = kept
+    # 19 Dec 2026: apply the cached live-feed competition icons to every day (Livescore has no
+    # badgeUrl for several Arab leagues), then persist any new icon seen in this run.
+    collect_league_logos(all_matches, league_logos)
+    filled_league_logos = apply_league_logos(all_matches, league_logos)
+    saved_league_logos = save_league_logo_map(league_logos)
+    print("league logos: filled %d matches without a logo (cache %d -> %d%s)" % (
+        filled_league_logos, before_league_logos, len(league_logos),
+        ", saved league_logos.json" if saved_league_logos else ""))
     root = to_json(all_matches)
     with open(OUTPUT_FILE, "w", encoding="utf-8") as f:
         json.dump(root, f, ensure_ascii=False, separators=(",", ":"))
@@ -1837,6 +1984,7 @@ def run_tests():
     assert j.get("stageEn") and j.get("stage")
     # a stage packed into the stage name without a competition name ("Libya Premier League: Group A")
     assert split_stage_name("Libya Premier League: Group A") == ("Libya Premier League", "Group A")
+    assert team_similarity("PSG", "Paris Saint-Germain") >= 0.5, team_similarity("PSG", "Paris Saint-Germain")
     assert split_stage_name("Oberliga: Niederrhein") == ("Oberliga: Niederrhein", "")
     # a Livescore-only match (no broadcaster) carries no channels key at all, keeping the file compact
     lsr2 = dict(lsr); lsr2.update({"eid": "2", "home": "Other FC", "homeAr": "أخر", "away": "Team B", "awayAr": "ب",
@@ -1920,6 +2068,19 @@ def run_tests():
     out = {"leagueEn": "Premier League", "league": "الدوري الإنجليزي الممتاز", "country": "England"}
     assert league_kept(out) and not league_kept({"leagueEn": "League 1", "league": "League 1", "country": "England"})
     print("PASS test_league_whitelist: big five + Arab + continental kept, lower divisions/women dropped")
+
+    # Case 3j (19 Dec 2026): league strength order + league logo cache
+    assert league_order_key({"leagueKey": "c39", "leagueEn": "UEFA Champions League", "country": "Europe"}) < \
+        league_order_key({"leagueKey": "c65", "leagueEn": "Premier League", "country": "England"}) < \
+        league_order_key({"leagueKey": "c94", "leagueEn": "Premier League", "country": "Egypt"}), "order"
+    assert league_order_key({"leagueKey": "c9999", "leagueEn": "Some League", "country": "Nowhere"}) > \
+        league_order_key({"leagueKey": "n:libya|premier league group a", "leagueEn": "Premier League: Group A", "country": "Libya"})
+    _ll = {"c94": "https://live-feed.net/static/schedule-icons/football/competitions/Egypt/Premier%20League/Premier%20League.png"}
+    _rows = [{"leagueKey": "c94", "leagueEn": "Premier League", "country": "Egypt", "leagueLogo": ""},
+             {"leagueKey": "c94", "leagueEn": "Premier League", "country": "Egypt", "leagueLogo": "keep.png"}]
+    _n = apply_league_logos(_rows, _ll)
+    assert _n == 1 and _rows[0]["leagueLogo"].endswith("Premier%20League.png") and _rows[1]["leagueLogo"] == "keep.png", (_n, _rows)
+    print("PASS test_league_order_and_logo_cache")
 
     # Case 4: the generated schedule.json has real names everywhere
     if not os.path.exists(OUTPUT_FILE):
