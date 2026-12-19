@@ -1,8 +1,8 @@
 {
-  "versionCode": 73,
-  "versionName": "1.5.13",
-  "apk": "https://github.com/aymana1993-dev/foxFM-updates/releases/download/v1.5.13/FoxFM-1.5.13.apk",
-  "size": 2895023,
-  "sha256": "9185a8ca94cd564a24a905a8033dd684b48c9f315439850f70b2d5979bd5eafb",
-  "notes": "Fox FM 1.5.13: الجدول يعرض المباريات بترتيب schedule.json (الأقوى أولاً من البيانات) بدل الترتيب بالوقت؛ مفضلة فوكس الإجبارية Fox FM 1–4؛ شارة ترحيب أكبر وأفخم لكل علامة."
+  "versionCode": 74,
+  "versionName": "1.5.14",
+  "apk": "https://github.com/aymana1993-dev/foxFM-updates/releases/download/v1.5.14/FoxFM-1.5.14.apk",
+  "size": 2895307,
+  "sha256": "18811b662aa20c18977a324a944e7589c47116ed40347b21d4d2a8a8f8c444b7",
+  "notes": "Fox FM 1.5.14: المشغّل يدعم HLS و MPEG-TS/AAC معًا، وكتابة العلامة صارت FoX في كل النصوص."
 }
