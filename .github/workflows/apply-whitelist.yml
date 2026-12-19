@@ -1,0 +1,45 @@
+name: Schedule league whitelist (19 Dec 2026)
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-whitelist.yml'
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Patch schedule builder with league whitelist
+        run: |
+          python3 - <<'PY'
+          import base64, json, zlib
+          edits = json.loads(zlib.decompress(base64.b64decode('eNqtWv1uG7kRfxVCQZBVoyiW7Mix2iTQKU5gnJOmcQ4pYLkGJXElxvuV5W5UNcp/d0Vx71EcUBQoek9jv02HX7vkLleOrokBheIMZ4YzPw45pM7PjwaPOkh8tO6gB//nP8RmSzLPA4ICghc5QaslzUhAWYa83hF6Tmaov9cftCfRHfRuSUr2K0IShuIoWKMM+mdxmJCMZjSOGBqtQxwhPw6CeMWQt6QMpeRjTljWQabQoRg6pQvk00+EqzjO0zghMFhawxCO5pyJpijENEKzPGEdMYqGSZxmOMpAdZTRiEQZDh7SKCNphLkZOLCM6nBRXAUfPErxVKvoouNPJF1nSxotEAkYQX4ah4LtFKxisziFLkLmCKYxB/MSaE6Jz7u1N7ofWBwBnctfpTTLSNRFr3A2E0JzBhOx5RmWITpHnrTle7JGk9bsD3T+dNJqozhVrs2jLF2jJMiFGOGnaAExWlpyIhwS5LEML8Cw3PfpXxFdRKBt3u4gFiNsccv4QQ+3cIpnV2hFs2WcZwhzBbN4DpqXOFqQ36NVHJLoHnu4BvLyYUoYST9VQo5hUjhY4XXho+4kunx/enny/Aw9QZ8nEYJ/MLnBo0mrw9tyEjy+b1ISUpKiU+GEgvOw5DxLePBP8Sld4JJ+WNBPIPZrdEZSCrEtVZUML0kKkFyj7/JoTlhgiTkouF6kOJrxMPGF0Cs4er2e5ClNPn5xisZ5UrLsH0kp2tZxnGA0JwF6S9YF18HBI80lLQYuYONtWhp00B9oLmXQOM4TAtLU94JTKwXOH45fjNB4icNEhKPiyv2BzSiWGa5yDfoVcXHkk5QIl9ic/f6+NnE8etGst7/32OLjAuckFevT8t/BXiHwDOdzCpiIfcKYXMcVqUdlxI4X6ySjkC+aMLRfyB0FC8AHsFbDu/+oMPKEpw8jn0gbv0gkvxmdvDWwfKdIXDqTyH5v0iISJVzqpJUoyyQTrOsOZ2EcJZIhwAKPikA5MCSBCTwLSiF6IYEsGaYlmtVoXwJEylXzLIbfqWZSkV0ZYCsVX932+5gTtQKLRPygkaa2E0V2i4YMEuYRzdaILSkJ5han4aGZXkwpLKa6A4sZNNH4eEu24eSZWIJULkFHDEzZ7ijM/SlK4isc6OEW1S3AjNNMr27dWQ9lbYYmMYO1vCRcAuMZW65EM+rmboe8LE4QIxGNNSRR7COCZ0u90bRdm24ZFrE8MYjk/hLGiZ7EXLAVrDcMKbm2SE9jtoxQdUCD2BoQaixXsN3dY7V4cBTCts45ESxXyFCwnNXyjSt6m3mloggt8sB3za55ZM3ybQYRRueQnhzT+IgznCqJ0GIVyw2yaKJbmCR5m5Kq2QaNW91AwgapEHuVrzDNtuVMk+NvHJi3s5HbNM3SeMUFUb7L1ZIV3122WWQw1Fxh0KpywziNZ7NYJfE4iwPM148e2UCWqbyBwZKfAXqYRrzcBqge66D1nLSq0Vjun86BLhoK4ymFQ6qTpyocAP6xGbcllbfQdpZ6pAotH+J0jqOmdW1SZZuvZZuvEBWHhqCmxFcy8RZtpLI8gEqmBr8pXqbFRuYGoMVi5zYnub6a1wTO9pJBNKtWGvQtnmXrIrQN552SQTQjl5SATHEUb52wxQJ1alZftQGdrrfaYjBUx7LcAIhrbIIDKGPheLgD0wq+QIkVXbnmHOIcCkaONTOPzIulxQAmwXbfzj/QKVRm9NYowXkLMgfbzqfOCw/hsLVQZbS5/6/iNJibe0iOCaolP1ykEbGDzYJ8Wp5NltR2uiFScpdyaiRLUC30pVqxBUtupzRJdxlsUrRH5LUE8nAAdXTI63p+B7Cul99TEsSrdrmBiHFSbk7gJF3fJQwOeW9RzWwmB2/bO1SFKO5Oqo6uMpb+c2CkZrKL26kaf5W4GmvNurLq/CrzmtkByX5KZxiwPILwwn8SAAVaBFWhS3JCZPhxWEWiAIfFOOPpxw1f0WxAnE+5tRyR27jqDGVu4rcvCFBWGiMKo6JHCovitM4WzfAM+2gRm3K/8IuecQXCDF2RJEOrJZw4PxH7BmoWB3nID+NrqCPMMpkXDJWrN8gZbXUF9Hr06vhy/MfX70Ynr3kB7RWldw1aDjA1YMK1pDpacHUlbVkelbDVvVoIbYCIAQrRZFRv5XY2sdNbKVWnNZOjZmEVFuIsVL2ssAU7gm4lRsHalhE6/vP49IfnxyI2LXHbpxzcO9SNx7pxpBr9Pd3o6ca+OkdwoCrQ5xnjhbE4qPIiUxV18gqRLzBpwNm70cvjy7fcgpR0eVqlAVE4gaLhL173/rP2ZMJ+dz6cTB5MJqC9ty//O7jg/d6z4SKFQnqzSJPJpPts41OA4YbBHrf5mOMUXLUBOuA09jdJgNfnIAddPIt9fzNpFYqANaA+hJkHdwM7YB7wMolgBl8xAC3LU7yZBThnvKEK6GSJGQHugCzkQDgThrFoGbLNqCJhC5gHUZqr8T5N4Zwg27A5BzSEKaTrTQ96JXsfeEWrzd0IjjoB9/G/OfHR5Sq4nMJYj6/i9lDDgP9V13hx1UszhqwLYwi/fZM2RC+5W9Fo0kIPnrqODV2pQ+qLIICXV9IE2UNhqcQZipRBwhcEvBihclTIRxko6Iot1otKEaFIMWFXxNjrtbssS2nitetS6zwqAJIclQ6TM7jk6c4LbYe9S8VLCAFx95h9Wc/fPERSLF5CjBcTfSPYse5cOuZjhcyLpsvAV5cpXoEPwHaSefru7DhSjwB2t+osBcCJo/Q6l1S6DUdrbwWZWfD4MEp8MVa8w4Ev4JCjLlCvyBokgxs924TvxTWctqJwdBe0kNQr1fPxSt/J87O6Ku5m2al3GDEPrUx1mqpKl3FWE/H2xD01tiN429oKcYW7zQ6OVi6co407L+EjRQ/3XqLlWDtae5tA26n8r3XRQee9g8cHHSQ/W/KsYjyMDcXrTPm4ViAMTp3Wq0sBOHTfvuW7X4eciijs7U/QeSjmE/L54CC4lEdaxqdvr4oLOUw/ez0BcuQZI9rogeji7G2L91KbAgACQ8jc++ztiu92o5U8pdiWflHq+VVOKax03VDO/e4caTEetJWRcHLSU2xggPR3Vx9cxKLTk+6I5uemBdIwZT67cnJc0Bd90jN8KGVXHNpuq5maLnkiZBTgOupxcPFPAS5I8Rk7h0JRSvpu/V57ZdK6gLGqXw8/HAxguPhU2BzDKkP71H4SHtppsP5+/JXZUM2GwZHADupny53D8vWwhArvrDz96Dt1mTo4w7F+c/iyk65Dhy71BFnXcSafHHbUcFjXoB8x6ypO5KvEbioGDhXGI2hdy0v9eLHjVA4cztKXhDUl6h2zqqO6qh16ent7TYr631bR0eOm4Iy/VXCODn4LmuW98m6a1PtqZTaNL60OfAvekXpJ2REb+/u7gGOkL4p30hIN1a34xrxQr0Ff0t5omqX4lb5W31GxuE/c2AdjJE6hCN8WYON8XbPnVN5T7ozdaCjeHjZ9NKefKI+sy45+Fz3X5NE3wlngD8Wl4MZ4OaqhTpDGZbFt6PyTfCPaDV77R3Ul7p9DOCaprpN21Dioa7R/UvGtNA36dU31n2XUtTl4dlPc7zvWrPO3Ho4FrK7LdkxR/YFrrvYvX77tVuJIv+/lT52+ZpoCY838v2XZyoNKNZX0b0sizq2v6dTzFZ45dOyx4/qd1FZt/HqB/1bGOPk2bW+mmutfbn68/s/NP67/e/MzEl/+efP363/f/Hjz8/Wvquvmp5ufrv91/cv1r1sNaQQfmCZ/49DoCm2tcm/PsX1ZlO2u0CXJm9HZGcoIy9RR/tIoTqqF3H3zZ43icN9Borwucjp7KC7qisN7q11Wl4/39uAELz7FCR4mCsWyUYq5ypKiHPmqOstAk5QuHq+s30MuMSsKUvA5/9WCXc4O0V0mCysp4nzY27voKAVG0Qu617zGcVdZVburgY+8qqg2evoE9fY6biJ34sX/AHZ774E=')))
+          path = 'scripts/schedule_build.py'
+          src = open(path, encoding='utf-8').read()
+          lines = src.splitlines(keepends=True)
+          for i1, i2, new in sorted(edits, key=lambda e: -e[0]):
+              lines[i1:i2] = new.splitlines(keepends=True)
+          out = ''.join(lines)
+          open(path, 'w', encoding='utf-8').write(out)
+          print('patched', path, 'from', len(src), 'to', len(out), 'chars')
+          PY
+      - name: Rebuild schedule and run tests
+        run: |
+          set -e
+          python3 scripts/schedule_build.py
+          python3 scripts/schedule_build.py --sort-catalog
+          python3 scripts/schedule_build.py --test
+      - name: Commit schedule whitelist
+        run: |
+          set -e
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add scripts/schedule_build.py schedule.json schedule_stats.json channel_names.json channel_logos.json results_cache.json
+          if git diff --cached --quiet; then
+            echo "no changes to commit"
+          else
+            git commit -m "Schedule: keep only big five leagues, Arab leagues and important cups"
+            git pull --rebase
+            git push
+          fi
