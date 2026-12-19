@@ -38,7 +38,7 @@ jobs:
         run: python3 scripts/schedule_build.py --test
       - name: Show stats
         run: cat schedule_stats.json
-      - name: Commit data files only (no workflow files: GITHUB_TOKEN cannot update .github/workflows)
+      - name: Commit data files only
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
